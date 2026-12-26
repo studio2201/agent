@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// CSS color parser, formatter, and Studio 2201 suite-wide accent style synchronizer.
+
+import GLib from 'gi://GLib';
+import Gio from 'gi://Gio';
+
+const DEFAULT_RGBA = Object.freeze({ red: 255, green: 0, blue: 0, alpha: 1.0 });
+const NUM_RX = '[-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:e[-+]?\\d+)?';
+const RGBA_RX = new RegExp(
+    `^rgba?\\(\\s*(${NUM_RX})\\s*,\\s*(${NUM_RX})\\s*,\\s*(${NUM_RX})(?:\\s*,\\s*(${NUM_RX}%?))?\\s*\\)$`,
+    'i',
+);
+
+const SUITE_COLOR_TARGETS = Object.freeze([
+    Object.freeze(['agent@studio2201.github.io', 'org.gnome.shell.extensions.agent', 'border-color-rgba']),
+    Object.freeze(['grid@studio2201.github.io', 'org.gnome.shell.extensions.grid', 'border-color-rgba']),
+    Object.freeze(['tile@studio2201.github.io', 'org.gnome.shell.extensions.tile', 'hint-color-rgba']),
+    Object.freeze(['dock@studio2201.github.io', 'org.gnome.shell.extensions.dock', 'border-color-rgba']),
+    Object.freeze(['desk@studio2201.github.io', 'org.gnome.shell.extensions.desk', 'border-color-rgba']),
+    Object.freeze(['tray@studio2201.github.io', 'org.gnome.shell.extensions.tray', 'attention-color-rgba']),
+]);
+
+const SUITE_GEOMETRY_TARGETS = Object.freeze([
+    Object.freeze([
+        'agent@studio2201.github.io', 'org.gnome.shell.extensions.agent', 'border-width', 'border-radius',
+    ]),
+    Object.freeze([
+        'grid@studio2201.github.io', 'org.gnome.shell.extensions.grid', 'border-width', 'border-radius',
+    ]),
+    Object.freeze([
+        'tile@studio2201.github.io', 'org.gnome.shell.extensions.tile', 'active-hint-size', 'active-hint-border-radius',
+    ]),
+    Object.freeze([
+        'dock@studio2201.github.io', 'org.gnome.shell.extensions.dock', 'border-width', 'border-radius',
+    ]),
+    Object.freeze([
+        'desk@studio2201.github.io', 'org.gnome.shell.extensions.desk', 'border-width', 'border-radius',
+    ]),
+]);
+
+function clamp_byte(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(255, Math.round(n)));
+}
+
+function clamp_alpha(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 1.0;
+    return Math.max(0.0, Math.min(1.0, n));
+}
+
+export function parse_rgba(input) {
+    if (typeof input !== 'string') return { ...DEFAULT_RGBA };
+    const s = input.trim();
+
+    if (/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(s)) {
+        const hex = s.slice(1);
+        if (hex.length <= 4) {
+            const alpha = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1.0;
+            return {
+                red: clamp_byte(parseInt(hex[0] + hex[0], 16)),
+                green: clamp_byte(parseInt(hex[1] + hex[1], 16)),
+                blue: clamp_byte(parseInt(hex[2] + hex[2], 16)),
+                alpha: clamp_alpha(alpha),
+            };
+        }
+        const alpha = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1.0;
+        return {
+            red: clamp_byte(parseInt(hex.slice(0, 2), 16)),
+            green: clamp_byte(parseInt(hex.slice(2, 4), 16)),
+            blue: clamp_byte(parseInt(hex.slice(4, 6), 16)),
+            alpha: clamp_alpha(alpha),
+        };
+    }
+
+    const match = s.match(RGBA_RX);
+    if (match) {
+        let alpha = 1.0;
+        if (match[4] !== undefined) {
+            const raw_a = match[4];
+            alpha = raw_a.endsWith('%') ? parseFloat(raw_a) / 100 : parseFloat(raw_a);
+        }
+        return {
+            red: clamp_byte(parseFloat(match[1])),
+            green: clamp_byte(parseFloat(match[2])),
+            blue: clamp_byte(parseFloat(match[3])),
+            alpha: clamp_alpha(alpha),
+        };
+    }
+
+    return { ...DEFAULT_RGBA };
+}
+
+export function format_rgba(rgba) {
+    const src = rgba && typeof rgba === 'object' ? rgba : DEFAULT_RGBA;
+    const r = clamp_byte(src.red);
+    const g = clamp_byte(src.green);
+    const b = clamp_byte(src.blue);
+    const a = clamp_alpha(src.alpha);
+    return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+function open_suite_settings(uuid, schema_id, base_dir, default_src, backend) {
+    const schema_dir = GLib.build_filenamev([base_dir, uuid, 'schemas']);
+    const compiled = GLib.build_filenamev([schema_dir, 'gschemas.compiled']);
+    if (!GLib.file_test(compiled, GLib.FileTest.IS_REGULAR)) return null;
+    try {
+        const src = Gio.SettingsSchemaSource.new_from_directory(schema_dir, default_src, false);
+        const schema = src.lookup(schema_id, true);
+        if (!schema) return null;
+        const gs = backend
+            ? new Gio.Settings({ settings_schema: schema, backend })
+            : new Gio.Settings({ settings_schema: schema });
+        return { schema, gs };
+    } catch (_e) {
+        return null;
+    }
+}
+
+function write_clamped_int(schema, gs, key, raw_val) {
+    if (!schema.has_key(key) || !gs.is_writable(key)) return false;
+    let val = Math.round(Number(raw_val) || 0);
+    const sk = schema.get_key(key);
+    const [kind, box] = sk.get_range().deepUnpack();
+    if (kind === 'range') {
+        const [lo, hi] = box.deepUnpack();
+        val = Math.max(lo, Math.min(hi, val));
+    }
+    const vtype = sk.get_value_type().dup_string();
+    if (vtype === 'u') gs.set_uint(key, Math.max(0, val));
+    else if (vtype === 'i') gs.set_int(key, val);
+    else return false;
+    return true;
+}
+
+export function sync_color_across_suite(css_color, ext_base_dir = null, backend = null) {
+    const normalized = format_rgba(parse_rgba(css_color));
+    const base_dir = ext_base_dir || GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell', 'extensions']);
+    const default_src = Gio.SettingsSchemaSource.get_default();
+    let updated = 0;
+    for (let i = 0; i < SUITE_COLOR_TARGETS.length; i += 1) {
+        const [uuid, schema_id, key] = SUITE_COLOR_TARGETS[i];
+        const opened = open_suite_settings(uuid, schema_id, base_dir, default_src, backend);
+        if (!opened || !opened.schema.has_key(key) || !opened.gs.is_writable(key)) continue;
+        opened.gs.set_string(key, normalized);
+        updated += 1;
+    }
+    Gio.Settings.sync();
+    return updated;
+}
+
+export function sync_geometry_across_suite(border_width, border_radius, ext_base_dir = null, backend = null) {
+    const base_dir = ext_base_dir || GLib.build_filenamev([GLib.get_user_data_dir(), 'gnome-shell', 'extensions']);
+    const default_src = Gio.SettingsSchemaSource.get_default();
+    let updated = 0;
+    for (let i = 0; i < SUITE_GEOMETRY_TARGETS.length; i += 1) {
+        const [uuid, schema_id, width_key, radius_key] = SUITE_GEOMETRY_TARGETS[i];
+        const opened = open_suite_settings(uuid, schema_id, base_dir, default_src, backend);
+        if (!opened) continue;
+        const w_ok = write_clamped_int(opened.schema, opened.gs, width_key, border_width);
+        const r_ok = write_clamped_int(opened.schema, opened.gs, radius_key, border_radius);
+        if (w_ok || r_ok) updated += 1;
+    }
+    Gio.Settings.sync();
+    return updated;
+}

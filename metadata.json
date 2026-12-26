@@ -1,0 +1,13 @@
+{
+    "name": "Studio 2201: Agent (OODA Agent)",
+    "description": "Zero-subprocess, Wayland-native top-left GNOME Shell panel for ooda-agent and the ooda-ocode resident daemon, with inline chat, authority-level switching, tasks, memory, and OpenAI-compatible fallback.",
+    "uuid": "agent@studio2201.github.io",
+    "url": "https://github.com/studio2201/agent",
+    "settings-schema": "org.gnome.shell.extensions.agent",
+    "gettext-domain": "agent@studio2201.github.io",
+    "version-name": "1.0.0",
+    "shell-version": [
+        "51"
+    ],
+    "version": 100
+}

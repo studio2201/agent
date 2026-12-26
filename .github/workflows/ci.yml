@@ -1,0 +1,88 @@
+name: CI & EGO Bundle Verification
+
+on:
+  push:
+    branches: ["main", "master"]
+    tags: ["v*.*.*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verification Ladder & Official EGO Review Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Run Snip security gate
+        uses: studio2201/snip@v0.2.12
+        with:
+          path: '.'
+          format: 'markdown'
+
+      - name: Install GNOME Shell & EGO validation tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglib2.0-bin gnome-shell-common gnome-shell gir1.2-adw-1 gir1.2-gtk-4.0 gjs libxml2-utils jq unzip pipx
+
+      - name: Validate GSettings XML schema
+        run: |
+          xmllint --noout shell/schemas/*.xml
+          glib-compile-schemas --strict --dry-run shell/schemas
+
+      - name: Run zero-dependency GJS architectural & headless behavioral test suite
+        run: |
+          gjs -m tests/test_functional.js
+          gjs -m tests/test_refusal.js
+
+      - name: Pack EGO extension zip bundle
+        run: |
+          mkdir -p dist
+          make pack
+          unzip -l dist/agent@studio2201.github.io.shell-extension.zip
+
+      - name: Run shexli EGO static review analyzer (0 errors, 0 warnings)
+        run: |
+          pipx run shexli dist/agent@studio2201.github.io.shell-extension.zip
+
+      - name: Official EGO Review Gate (Metadata, Zip Audit, & gnome-extensions install)
+        run: |
+          set -euo pipefail
+          ZIP="dist/agent@studio2201.github.io.shell-extension.zip"
+          jq -e '.uuid == "agent@studio2201.github.io" and .name == "Studio 2201: Agent (OODA Agent)" and (.["shell-version"] | length >= 1) and .["settings-schema"] == "org.gnome.shell.extensions.agent"' metadata.json >/dev/null
+          CONTENTS="$(unzip -Z1 "$ZIP")"
+          echo "$CONTENTS" | grep -qx "extension.js"
+          echo "$CONTENTS" | grep -qx "prefs.js"
+          echo "$CONTENTS" | grep -qx "metadata.json"
+          echo "$CONTENTS" | grep -qx "schemas/org.gnome.shell.extensions.agent.gschema.xml"
+          if echo "$CONTENTS" | grep -E '(gschemas\.compiled|\.git|\.po$|\.pot$|\.rs$|Cargo\.|node_modules|package\.json)'; then
+            echo "ERROR: Forbidden file found inside EGO zip archive!"
+            exit 1
+          fi
+          if grep -rnE '(ByteArray\.toString|imports\.mainloop|imports\.lang|ExtensionUtils|spawn_command_line_sync|spawn_sync|\beval\s*\(|new Function\s*\()' core/ shell/; then
+            echo "ERROR: Forbidden EGO pattern found in core/ or shell/"
+            exit 1
+          fi
+          gnome-extensions install --force "$ZIP"
+          test -f "$HOME/.local/share/gnome-shell/extensions/agent@studio2201.github.io/extension.js"
+          test -f "$HOME/.local/share/gnome-shell/extensions/agent@studio2201.github.io/metadata.json"
+
+      - name: Verify version consistency
+        run: |
+          NAME=$(jq -r '.["version-name"]' metadata.json)
+          VER=$(jq -r .version metadata.json)
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            if [ "$TAG" != "$NAME" ]; then
+              echo "::error::tag $GITHUB_REF_NAME does not match version-name $NAME"; exit 1
+            fi
+          fi
+          EXPECT=$(( ${NAME%%.*} * 100 + $(echo "$NAME" | cut -d. -f2) * 10 + $(echo "$NAME" | cut -d. -f3) ))
+          if [ "$VER" != "$EXPECT" ]; then
+            echo "::error::integer version $VER != $EXPECT for $NAME"; exit 1
+          fi
+          if [ "$VER" -le 0 ]; then echo "::error::version must be positive"; exit 1; fi

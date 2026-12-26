@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.agent" path="/org/gnome/shell/extensions/agent/">
+    <key name="panel-order" type="u">
+      <range min="0" max="10"/>
+      <default>0</default>
+      <summary>Top-left panel order index</summary>
+      <description>Placement index inside the GNOME Shell left panel box (0 = far left before Activities).</description>
+    </key>
+    <key name="show-label" type="b">
+      <default>true</default>
+      <summary>Show OODA label in top bar</summary>
+      <description>Display the compact OODA text label beside the top-bar icon.</description>
+    </key>
+    <key name="toggle-shortcut" type="as">
+      <default>['&lt;Super&gt;a']</default>
+      <summary>Global toggle shortcut</summary>
+      <description>Keybinding to toggle the OODA Agent top-left popover.</description>
+    </key>
+    <key name="daemon-port" type="u">
+      <range min="0" max="65535"/>
+      <default>0</default>
+      <summary>ooda-ocode loopback port override</summary>
+      <description>Loopback TCP port for ooda-ocode (0 = auto-detect from agent.port or 15355).</description>
+    </key>
+    <key name="fallback-enabled" type="b">
+      <default>true</default>
+      <summary>Enable OpenAI-compatible HTTP fallback</summary>
+      <description>Fall back to a direct /v1/chat/completions endpoint when ooda-ocode is offline.</description>
+    </key>
+    <key name="fallback-base-url" type="s">
+      <default>'http://127.0.0.1:11434/v1'</default>
+      <summary>Fallback API base URL</summary>
+      <description>Base URL for direct OpenAI-compatible /v1/chat/completions requests.</description>
+    </key>
+    <key name="fallback-model" type="s">
+      <default>'ore-nano'</default>
+      <summary>Fallback model name</summary>
+      <description>Model identifier sent with fallback /v1/chat/completions requests.</description>
+    </key>
+    <key name="fallback-api-key-env" type="s">
+      <default>''</default>
+      <summary>Fallback API key environment variable name</summary>
+      <description>Name of an environment variable holding a bearer token (raw secrets are never stored in GSettings).</description>
+    </key>
+    <key name="default-prompt-mode" type="s">
+      <default>'ask'</default>
+      <summary>Default chat prompt mode</summary>
+      <description>Initial prompt verb selected in the popover (ask, code, or advisor).</description>
+    </key>
+    <key name="popover-width" type="u">
+      <range min="360" max="720"/>
+      <default>460</default>
+      <summary>Chat popover width in logical pixels</summary>
+      <description>Width of the OODA Agent top-left popover container.</description>
+    </key>
+    <key name="show-border" type="b">
+      <default>true</default>
+      <summary>Show popover accent border</summary>
+      <description>Draw a Studio 2201 accent border around the OODA Agent popover.</description>
+    </key>
+    <key name="border-color-rgba" type="s">
+      <default>'rgba(255, 0, 0, 1)'</default>
+      <summary>Popover accent border color</summary>
+      <description>RGBA CSS color string for the accent border and active indicators.</description>
+    </key>
+    <key name="border-width" type="u">
+      <range min="1" max="8"/>
+      <default>2</default>
+      <summary>Popover accent border width</summary>
+      <description>Border thickness in pixels (1 to 8).</description>
+    </key>
+    <key name="border-radius" type="u">
+      <range min="0" max="24"/>
+      <default>12</default>
+      <summary>Popover corner radius</summary>
+      <description>Corner radius in pixels (0 to 24).</description>
+    </key>
+  </schema>
+</schemalist>
