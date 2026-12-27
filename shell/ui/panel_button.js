@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Icon-only far-left top-bar button toggling the floating OODA Agent window.
+// Icon-only center top-bar button toggling the floating OODA Agent window.
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
