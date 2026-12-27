@@ -77,7 +77,7 @@ function verify_window_layout() {
 function verify_settings(env) {
     const { settings: s, ext_settings } = env;
     assert(Object.keys(UINT_BOUNDS).length === 3, 'uint bounds count');
-    assert(s.panel_order() === 1 && s.toggle_shortcut().join('|') === '<Super>space', 'top & shortcut defaults');
+    assert(s.panel_order() === 0 && s.toggle_shortcut().join('|') === '<Super>space', 'top & shortcut defaults');
     assert(s.window_width_pct() === 72 && s.window_height_pct() === 78, 'size defaults');
     assert(s.always_on_top() === true && s.agent_extra_args() === '--agent', 'flag defaults');
     assert(s.wm_overrides() === '{}', 'overrides default');
@@ -98,7 +98,7 @@ function verify_settings(env) {
     for (const [obj, id] of sigs) obj.disconnect(id);
 
     s.reset_defaults();
-    assert(s.panel_order() === 1 && s.toggle_shortcut()[0] === '<Super>space' && s.window_width_pct() === 72,
+    assert(s.panel_order() === 0 && s.toggle_shortcut()[0] === '<Super>space' && s.window_width_pct() === 72,
         'reset defaults');
     assert(s.window_height_pct() === 78 && s.always_on_top() === true && s.agent_extra_args() === '--agent', 'reset all');
     assert(!ext_settings.get_has_unapplied(), 'no delay-apply unapplied changes');

@@ -1,10 +1,10 @@
 # Studio 2201: Agent (`agent@studio2201.github.io`)
 
-Zero-subprocess, Wayland-native **icon-only center top-bar button + Super+Space** launcher for [`ooda-ocode`](https://github.com/openOODA-apps/ooda-ocode) in agent mode (`ooda-ocode --agent`), opening centered as a floating window.
+Zero-subprocess, Wayland-native **icon-only status area button + Super+Space** launcher for [`ooda-ocode`](https://github.com/openOODA-apps/ooda-ocode) in agent mode (`ooda-ocode --agent`), opening centered as a floating window.
 
 ## Features
 
-- **Icon-only top-bar button** (placed immediately right of the clock, no `"OODA"` label, no status dot, configurable `0–10` center order): left-click toggles the floating window; right-click opens a minimal quick menu (`Open/Hide OODA Agent`, `Agent Settings…`).
+- **Icon-only top-right status area button** (next to Tile and tray icons, no `"OODA"` label, no status dot, configurable `0–10` order): left-click toggles the floating window; right-click opens a minimal quick menu (`Open/Hide OODA Agent`, `Agent Settings…`).
 - **Global `<Super>space` toggle** (cleanly suppresses and restores GNOME's conflicting stock `switch-input-source` `<Super>space` binding while active):
   - Launches `ooda-ocode --agent` in a native Wayland terminal (Ptyxis, GNOME Console / `kgx`, GNOME Terminal, kitty, ghostty, alacritty, foot; `ooda-terminal` last fallback).
   - Centers the window on the active monitor work area, pins it across workspaces (`win.stick()`) so `tile@studio2201.github.io` floats it, and sets always-on-top if enabled.

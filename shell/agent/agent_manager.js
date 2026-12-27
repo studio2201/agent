@@ -31,7 +31,7 @@ export class AgentManager {
             { on_toggle_agent: () => this._toggle_agent(), on_open_prefs: () => this._ext?.openPreferences() },
             this._ext.path,
         );
-        Main.panel.addToStatusArea(this._ext.uuid, this._button, this._settings.panel_order(), 'center');
+        Main.panel.addToStatusArea(this._ext.uuid, this._button, this._settings.panel_order(), 'right');
         this._button.set_window_visible(false);
         this._register_shortcut();
         this._signals.push([
@@ -46,7 +46,7 @@ export class AgentManager {
     }
 
     _reanchor_button() {
-        const c = this._button?.container, box = Main.panel?._centerBox;
+        const c = this._button?.container, box = Main.panel?._rightBox;
         if (!c || !box || c.get_parent() !== box) return;
         box.set_child_at_index(c, Math.min(this._settings.panel_order(), Math.max(0, box.get_n_children() - 1)));
     }

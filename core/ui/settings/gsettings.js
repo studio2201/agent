@@ -10,7 +10,7 @@ const DEFAULT_WM_OVERRIDES = '{}';
 const BOOL_KEYS = Object.freeze(['always-on-top']);
 
 export const UINT_BOUNDS = Object.freeze({
-    'panel-order': Object.freeze([0, 10, 1]),
+    'panel-order': Object.freeze([0, 10, 0]),
     'window-width-pct': Object.freeze([40, 95, DEFAULT_WIDTH_PCT]),
     'window-height-pct': Object.freeze([40, 95, DEFAULT_HEIGHT_PCT]),
 });
@@ -102,7 +102,7 @@ export class ExtensionSettings {
     }
 
     reset_defaults() {
-        this.set_panel_order(1);
+        this.set_panel_order(0);
         this.set_toggle_shortcut(DEFAULT_SHORTCUT);
         this.set_window_width_pct(DEFAULT_WIDTH_PCT);
         this.set_window_height_pct(DEFAULT_HEIGHT_PCT);

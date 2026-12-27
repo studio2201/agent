@@ -68,8 +68,8 @@ function build_launch_group(settings, state) {
         (val) => settings.set_agent_extra_args(val),
     );
     const [order_row, order_spin] = make_spin_row(
-        'Center Icon Order (0–10)',
-        'Position in the center top-bar box (1 = right of the clock)',
+        'Status Area Icon Order (0–10)',
+        'Position in the top-right status area (0 = beside Tile and tray icons)',
         settings.panel_order(), 0, 10, 1,
         (v) => { if (!state.syncing) settings.set_panel_order(v); },
     );
