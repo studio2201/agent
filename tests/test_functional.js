@@ -76,28 +76,30 @@ function verify_window_layout() {
 
 function verify_settings(env) {
     const { settings: s, ext_settings } = env;
-    assert(Object.keys(UINT_BOUNDS).length === 2, 'uint bounds count');
-    assert(s.toggle_shortcut().join('|') === '<Super>space', 'shortcut default');
+    assert(Object.keys(UINT_BOUNDS).length === 3, 'uint bounds count');
+    assert(s.panel_order() === 0 && s.toggle_shortcut().join('|') === '<Super>space', 'top & shortcut defaults');
     assert(s.window_width_pct() === 72 && s.window_height_pct() === 78, 'size defaults');
     assert(s.always_on_top() === true && s.agent_extra_args() === '--agent', 'flag defaults');
     assert(s.wm_overrides() === '{}', 'overrides default');
 
     const watched = [];
     const sigs = s.watch_keys(['window-width-pct', 'always-on-top'], (k) => watched.push(k));
+    s.set_panel_order(99);
     s.set_window_width_pct(10);
     s.set_window_height_pct(150);
     s.set_always_on_top(false);
     s.set_toggle_shortcut(['<Super><Shift>space']);
     s.set_agent_extra_args('--agent --swarm');
     s.set_wm_overrides('{"a":1}');
-    assert(s.window_width_pct() === 40 && s.window_height_pct() === 95, 'size clamps');
+    assert(s.panel_order() === 10 && s.window_width_pct() === 40 && s.window_height_pct() === 95, 'uint clamps');
     assert(s.always_on_top() === false && s.toggle_shortcut()[0] === '<Super><Shift>space', 'bool & shortcut');
     assert(s.agent_extra_args() === '--agent --swarm' && s.wm_overrides() === '{"a":1}', 'str setters');
     assert(watched.includes('window-width-pct') && watched.includes('always-on-top'), 'watch fired');
     for (const [obj, id] of sigs) obj.disconnect(id);
 
     s.reset_defaults();
-    assert(s.toggle_shortcut()[0] === '<Super>space' && s.window_width_pct() === 72, 'reset defaults');
+    assert(s.panel_order() === 0 && s.toggle_shortcut()[0] === '<Super>space' && s.window_width_pct() === 72,
+        'reset defaults');
     assert(s.window_height_pct() === 78 && s.always_on_top() === true && s.agent_extra_args() === '--agent', 'reset all');
     assert(!ext_settings.get_has_unapplied(), 'no delay-apply unapplied changes');
 }

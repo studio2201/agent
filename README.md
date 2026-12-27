@@ -1,15 +1,15 @@
 # Studio 2201: Agent (`agent@studio2201.github.io`)
 
-Zero-subprocess, Wayland-native **Super+Space** launcher for [`ooda-ocode`](https://github.com/openOODA-apps/ooda-ocode) in agent mode (`ooda-ocode --agent`), opening centered as a floating window with zero top-bar footprint.
+Zero-subprocess, Wayland-native **icon-only top-left button + Super+Space** launcher for [`ooda-ocode`](https://github.com/openOODA-apps/ooda-ocode) in agent mode (`ooda-ocode --agent`), opening centered as a floating window.
 
 ## Features
 
-- **Zero top-bar clutter**: no panel button, no popover, no stylesheet overhead.
+- **Icon-only far-left top-bar button** (no `"OODA"` label, no status dot, configurable `0–10` order): left-click toggles the floating window; right-click opens a minimal quick menu (`Open/Hide OODA Agent`, `Agent Settings…`).
 - **Global `<Super>space` toggle** (cleanly suppresses and restores GNOME's conflicting stock `switch-input-source` `<Super>space` binding while active):
-  - First press launches `ooda-ocode --agent` in `ooda-terminal` (or the first available fallback terminal: Ptyxis, Console, GNOME Terminal, kitty, ghostty, alacritty, foot).
+  - Launches `ooda-ocode --agent` in a native Wayland terminal (Ptyxis, GNOME Console / `kgx`, GNOME Terminal, kitty, ghostty, alacritty, foot; `ooda-terminal` last fallback).
   - Centers the window on the active monitor work area, pins it across workspaces (`win.stick()`) so `tile@studio2201.github.io` floats it, and sets always-on-top if enabled.
-  - Pressing `<Super>space` again minimizes when focused, or restores, re-centers, and focuses when minimized or unfocused.
-- **2-tab Libadwaita Preferences** (`Agent`, `About & Support`): customize floating window width/height percentages (`40–95%`), always-on-top, hotkey, and `ooda-ocode` CLI arguments.
+  - Pressing `<Super>space` again (or clicking the top-bar icon) minimizes when focused, or restores, re-centers, and focuses when minimized or unfocused.
+- **2-tab Libadwaita Preferences** (`Agent`, `About & Support`): customize floating window width/height percentages (`40–95%`), always-on-top, icon order, hotkey, and `ooda-ocode` CLI arguments.
 
 ## Build, Verify & Install
 

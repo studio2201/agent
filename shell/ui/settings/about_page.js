@@ -77,8 +77,8 @@ export function build_about_page(version_name = 'v1.0.0') {
 
     const header_group = new Adw.PreferencesGroup({
         title: 'Agent — Centered Floating ooda-ocode Launcher for GNOME 51',
-        description: 'Zero-subprocess Wayland launcher that toggles a centered floating ooda-ocode --agent ' +
-            'window with Super+Space and zero top-bar footprint.',
+        description: 'Zero-subprocess Wayland launcher with an icon-only top-left button and Super+Space ' +
+            'shortcut to toggle a centered floating ooda-ocode --agent window.',
     });
 
     const ver_row = new Adw.ActionRow({

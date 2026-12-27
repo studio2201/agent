@@ -176,10 +176,11 @@ function verify_schema_and_metadata() {
     ]);
     const xml = read_text(schema_path);
     const req_keys = [
-        'toggle-shortcut', 'window-width-pct', 'window-height-pct',
+        'panel-order', 'toggle-shortcut', 'window-width-pct', 'window-height-pct',
         'always-on-top', 'agent-extra-args', 'wm-overrides',
     ];
     for (const k of req_keys) assert(xml.includes(`name="${k}"`), `Schema missing key ${k}`);
+    assert(xml.includes('<range min="0" max="10"/>'), 'Schema missing <range min="0" max="10"/>');
     assert(xml.includes('<range min="40" max="95"/>'), 'Schema missing <range min="40" max="95"/>');
 
     const about_src = read_text(GLib.build_filenamev([REPO_ROOT, 'shell', 'ui', 'settings', 'about_page.js']));

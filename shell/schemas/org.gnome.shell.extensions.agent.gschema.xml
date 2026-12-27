@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.agent" path="/org/gnome/shell/extensions/agent/">
+    <key name="panel-order" type="u">
+      <range min="0" max="10"/>
+      <default>0</default>
+      <summary>Top-left panel icon order index</summary>
+      <description>Placement index inside the GNOME Shell left panel box (0 = far left before Activities).</description>
+    </key>
     <key name="toggle-shortcut" type="as">
       <default>['&lt;Super&gt;space']</default>
       <summary>Global toggle shortcut</summary>

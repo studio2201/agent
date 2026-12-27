@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Zero-subprocess GIO launcher spawning bare ooda-ocode in a terminal with match IDs.
+// Zero-subprocess GIO launcher spawning bare ooda-ocode in a native Wayland terminal.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 
 const TERMINAL_CANDIDATES = Object.freeze([
-    {
-        id: 'ooda-terminal', desktop: 'ooda-terminal.desktop', bins: ['ooda-terminal'],
-        flag: '-e', match_ids: ['org.openooda.terminal', 'ooda-terminal'],
-    },
     {
         id: 'org.gnome.Ptyxis', desktop: 'org.gnome.Ptyxis.desktop', bins: ['ptyxis'],
         flag: '--', match_ids: ['org.gnome.Ptyxis', 'ptyxis'],
@@ -36,6 +32,10 @@ const TERMINAL_CANDIDATES = Object.freeze([
     {
         id: 'foot', desktop: 'foot.desktop', bins: ['foot'],
         flag: '--', match_ids: ['foot'],
+    },
+    {
+        id: 'ooda-terminal', desktop: 'ooda-terminal.desktop', bins: ['ooda-terminal'],
+        flag: '-e', match_ids: ['org.openooda.terminal', 'ooda-terminal'],
     },
 ]);
 
@@ -84,6 +84,20 @@ function resolve_terminal() {
     return null;
 }
 
+function build_terminal_args(term, agent_cmd) {
+    const quoted_args = agent_cmd.map((part) => GLib.shell_quote(part)).join(' ');
+    if (term.cand.id === 'org.gnome.Console') {
+        return `-T ${GLib.shell_quote('OODA Agent')} -- ${quoted_args}`;
+    }
+    if (term.cand.id === 'ooda-terminal') {
+        const tail = agent_cmd.length > 1
+            ? ` -- ${agent_cmd.slice(1).map((p) => GLib.shell_quote(p)).join(' ')}`
+            : '';
+        return `--gui ${GLib.shell_quote(agent_cmd[0])}${tail}`;
+    }
+    return `${term.cand.flag} ${quoted_args}`;
+}
+
 export function launch_agent_terminal(extra_args = ['--agent'], on_error = null) {
     const agent_cmd = resolve_agent_command(extra_args);
     if (!agent_cmd) {
@@ -93,18 +107,12 @@ export function launch_agent_terminal(extra_args = ['--agent'], on_error = null)
     }
     const term = resolve_terminal();
     if (!term) {
-        const error = 'No supported terminal found (ooda-terminal, Ptyxis, Console, Terminal, kitty, ghostty, alacritty, foot)';
+        const error = 'No supported terminal found (Ptyxis, Console, Terminal, kitty, ghostty, alacritty, foot, ooda-terminal)';
         on_error?.(error);
         return { ok: false, match_ids: [], terminal_id: '', error };
     }
     try {
-        const quoted_args = agent_cmd.map((part) => GLib.shell_quote(part)).join(' ');
-        const is_ooda_term = term.cand.id === 'ooda-terminal';
-        const args_part = is_ooda_term
-            ? `--gui ${GLib.shell_quote(agent_cmd[0])}${agent_cmd.length > 1
-                ? ` -- ${agent_cmd.slice(1).map((p) => GLib.shell_quote(p)).join(' ')}` : ''}`
-            : `${term.cand.flag} ${quoted_args}`;
-        const cmdline = `${GLib.shell_quote(term.exec)} ${args_part}`;
+        const cmdline = `${GLib.shell_quote(term.exec)} ${build_terminal_args(term, agent_cmd)}`;
         const app_info = Gio.AppInfo.create_from_commandline(
             cmdline, 'OODA Agent', Gio.AppInfoCreateFlags.NONE,
         );

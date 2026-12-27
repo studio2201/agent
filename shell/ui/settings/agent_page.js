@@ -6,7 +6,7 @@ import Gtk from 'gi://Gtk';
 import { make_spin_row, make_switch_row } from './rows.js';
 
 const AGENT_KEYS = Object.freeze([
-    'toggle-shortcut', 'window-width-pct', 'window-height-pct', 'always-on-top', 'agent-extra-args',
+    'panel-order', 'toggle-shortcut', 'window-width-pct', 'window-height-pct', 'always-on-top', 'agent-extra-args',
 ]);
 
 function make_entry_row(title, value, tooltip, state, on_apply) {
@@ -67,9 +67,16 @@ function build_launch_group(settings, state) {
         state,
         (val) => settings.set_agent_extra_args(val),
     );
+    const [order_row, order_spin] = make_spin_row(
+        'Top-Left Icon Order (0–10)',
+        'Position in the left top-bar box (0 = far left before Activities)',
+        settings.panel_order(), 0, 10, 1,
+        (v) => { if (!state.syncing) settings.set_panel_order(v); },
+    );
+    group.add(order_row);
     group.add(shortcut_entry);
     group.add(args_entry);
-    return { group, shortcut_entry, args_entry };
+    return { group, order_spin, shortcut_entry, args_entry };
 }
 
 function build_reset_group(settings) {
@@ -94,7 +101,7 @@ function sync_agent_widgets(settings, widgets, state) {
     if (state.syncing) return;
     state.syncing = true;
     try {
-        const { w_spin, h_spin, top_sw, shortcut_entry, args_entry } = widgets;
+        const { w_spin, h_spin, top_sw, order_spin, shortcut_entry, args_entry } = widgets;
         if (w_spin.get_value_as_int() !== settings.window_width_pct()) {
             w_spin.set_value(settings.window_width_pct());
         }
@@ -102,6 +109,9 @@ function sync_agent_widgets(settings, widgets, state) {
             h_spin.set_value(settings.window_height_pct());
         }
         if (top_sw.active !== settings.always_on_top()) top_sw.active = settings.always_on_top();
+        if (order_spin.get_value_as_int() !== settings.panel_order()) {
+            order_spin.set_value(settings.panel_order());
+        }
         const accel = settings.toggle_shortcut()[0] || '<Super>space';
         if (!shortcut_entry.has_focus && shortcut_entry.get_text() !== accel) shortcut_entry.set_text(accel);
         const args = settings.agent_extra_args();
@@ -127,6 +137,7 @@ export function build_agent_page(settings, signals = null) {
         w_spin: win_group.w_spin,
         h_spin: win_group.h_spin,
         top_sw: win_group.top_sw,
+        order_spin: launch_group.order_spin,
         shortcut_entry: launch_group.shortcut_entry,
         args_entry: launch_group.args_entry,
     };
