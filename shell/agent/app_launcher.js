@@ -69,7 +69,7 @@ function get_launch_context() {
                 `${home}/.config/ooda-ocode`, `${home}/.local`, `${home}/Projects`, '/etc', '/usr', '/tmp',
             ]));
             ctx.setenv('OODA_FS_WRITEDIR', append_colon_paths(cur_rw, [
-                `${home}/.openooda`, `${home}/.minimax`, `${home}/.config/ooda-ocode`,
+                `${home}/.openooda`, `${home}/.minimax-code`, `${home}/.minimax`, `${home}/.config/ooda-ocode`,
                 `${home}/Projects`, '/tmp', runtime,
             ]));
         }
