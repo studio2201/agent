@@ -55,7 +55,7 @@ function build_support_group() {
     add_link_row(
         support_group,
         'Project Website &amp; Documentation',
-        'Explore the Agent guide, ooda-ocode integration docs, and Studio 2201 suite overview',
+        'Explore the Agent guide, ooda-agent integration docs, and Studio 2201 suite overview',
         'Open Website',
         'https://studio2201.github.io/agent/',
     );
@@ -77,8 +77,8 @@ export function build_about_page(version_name = 'v1.0.0') {
 
     const header_group = new Adw.PreferencesGroup({
         title: 'Agent — Wayland-Native OODA Panel for GNOME 51',
-        description: 'Zero-subprocess top-left GNOME Shell panel for ooda-agent and the ooda-ocode resident ' +
-            'daemon with inline chat, authority switching, tasks, memory, and OpenAI-compatible fallback.',
+        description: 'Zero-subprocess top-left GNOME Shell panel for ooda-agent 0.5.0 and ooda-ocode 0.3.3 ' +
+            'with 0600 file sync, presence switching, stack &amp; memory views, and OpenAI-compatible chat.',
     });
 
     const ver_row = new Adw.ActionRow({

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Zero-subprocess GIO launchers for the OODA Agent TUI terminal and Web UI.
+// Zero-subprocess GIO launchers for bare ooda-ocode TUI and the ~/.openooda/agent folder.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
-import { DEFAULT_DAEMON_PORT } from '../../core/agent/protocol.js';
 
 const TERMINAL_CANDIDATES = Object.freeze([
     { id: 'ooda-terminal', desktop: 'ooda-terminal.desktop', bins: ['ooda-terminal'], flag: '-e' },
@@ -27,14 +26,15 @@ function get_launch_context() {
     return null;
 }
 
-function resolve_agent_command() {
+function resolve_agent_command(extra_args = []) {
     const home = GLib.get_home_dir();
+    const tail = Array.isArray(extra_args) ? extra_args.map((a) => String(a)).filter(Boolean) : [];
     const local_ocode = GLib.build_filenamev([home, '.openooda', 'bin', 'ooda-ocode']);
-    if (file_exists(local_ocode)) return [local_ocode, 'tui'];
+    if (file_exists(local_ocode)) return [local_ocode, ...tail];
+    const path_ocode = GLib.find_program_in_path('ooda-ocode');
+    if (path_ocode) return [path_ocode, ...tail];
     const local_agent = GLib.build_filenamev([home, '.openooda', 'bin', 'ooda-agent']);
     if (file_exists(local_agent)) return [local_agent];
-    const path_ocode = GLib.find_program_in_path('ooda-ocode');
-    if (path_ocode) return [path_ocode, 'tui'];
     const path_agent = GLib.find_program_in_path('ooda-agent');
     if (path_agent) return [path_agent];
     return null;
@@ -60,8 +60,8 @@ function resolve_terminal() {
     return null;
 }
 
-export function open_tui(on_error = null) {
-    const agent_cmd = resolve_agent_command();
+export function open_tui(on_error = null, extra_args = []) {
+    const agent_cmd = resolve_agent_command(extra_args);
     if (!agent_cmd) {
         on_error?.('Could not find ooda-ocode or ooda-agent in ~/.openooda/bin or PATH');
         return false;
@@ -90,11 +90,9 @@ export function open_tui(on_error = null) {
     }
 }
 
-export function open_wui(port, on_error = null) {
-    const valid_port = Number.isInteger(port) && port >= 1 && port <= 65535
-        ? port
-        : DEFAULT_DAEMON_PORT;
-    const uri = `http://127.0.0.1:${valid_port}/`;
+export function open_agent_dir(on_error = null) {
+    const dir = GLib.build_filenamev([GLib.get_home_dir(), '.openooda', 'agent']);
+    const uri = Gio.File.new_for_path(dir).get_uri();
     try {
         Gio.AppInfo.launch_default_for_uri_async(uri, get_launch_context(), null, (_src, res) => {
             try {

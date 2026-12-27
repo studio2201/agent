@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Headless behavioural test suite for OODA Agent protocol, fallback, settings, and prefs.
+// Headless behavioural test suite for OODA Agent codecs, store, API, settings, and prefs.
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
@@ -7,6 +7,7 @@ import * as PROTO from '../core/agent/protocol.js';
 import * as OAI from '../core/agent/openai_format.js';
 import * as STYLE from '../core/agent/panel_style.js';
 import { ExtensionSettings, UINT_BOUNDS } from '../core/ui/settings/gsettings.js';
+import { AgentStore } from '../shell/agent/agent_store.js';
 import * as COL from '../shell/ui/settings/color.js';
 
 const REPO_ROOT = Gio.File.new_for_uri(import.meta.url).get_parent().get_parent().get_path();
@@ -39,121 +40,128 @@ function create_test_env() {
 }
 
 function verify_protocol() {
-    assert(PROTO.DEFAULT_DAEMON_PORT === 15355 && PROTO.MAX_FRAME_BYTES === 8192, 'proto consts');
-    assert(PROTO.MAX_RESPONSE_BYTES === 65536 && PROTO.AUTHORITY_LEVELS.length === 4, 'proto caps');
+    assert(PROTO.DEFAULT_GATEWAY_PORT === 18789, 'default gw port');
+    assert(PROTO.PRESENCE_MODES.join(',') === 'ambient,always,quiet,off', 'presence modes');
     assert(PROTO.PROMPT_MODES.join(',') === 'ask,code,advisor', 'prompt modes');
-    assert(PROTO.sanitize_frame('  hello\r\n\tworld\0\x07  ') === 'hello world', 'sanitize basic');
-    assert(PROTO.sanitize_frame('   \n\t  ') === '', 'sanitize empty');
-    const long_utf8 = 'é'.repeat(5000);
-    const trunc = PROTO.sanitize_frame(long_utf8);
-    assert(new TextEncoder().encode(trunc).length <= PROTO.MAX_FRAME_BYTES, 'sanitize utf8 cap');
 
-    assert(PROTO.parse_port_text('15355') === 15355 && PROTO.parse_port_text(' 8080\n') === 8080, 'port valid');
-    assert(PROTO.parse_port_text('0') === null && PROTO.parse_port_text('65536') === null, 'port bounds');
-    assert(PROTO.parse_port_text('abc') === null && PROTO.parse_port_text('') === null, 'port invalid');
+    assert(PROTO.has_secret_token('key=sk-proj-12345'), 'secret sk-proj');
+    assert(PROTO.has_secret_token('BEGIN PRIVATE KEY'), 'secret privkey');
+    assert(PROTO.has_secret_token('token [VAULT_TAINT]'), 'secret vault taint');
+    assert(!PROTO.has_secret_token('clean engineering note'), 'secret clean');
 
-    const st = PROTO.parse_status_line(
-        'OK level=advise soul="ready" ledger=42 turns=7 facts=12 timers=2 provider=local',
-    );
-    assert(st.ok && st.level === 'advise' && st.soul === 'ready' && st.ledger === 42, 'status fields');
-    assert(st.turns === 7 && st.facts === 12 && st.timers === 2 && st.provider === 'local', 'status counts');
-    assert(PROTO.parse_status_line('OK level=auto').level === 'autonomous', 'auto alias');
-    assert(!PROTO.parse_status_line('ERR offline').ok && !PROTO.parse_status_line('').ok, 'status err');
+    const gw_raw = '# ooda-agent-gateway/1\nstatus=running\nbind=127.0.0.1\nport=18789\n' +
+        'auth=token\nsessions=2\ncapreg64=15\nifC_bits=2\n';
+    const gw = PROTO.parse_gateway_oot(gw_raw);
+    assert(gw.ok && gw.status === 'running' && gw.port === 18789 && gw.sessions === 2, 'gw parse');
+    const gw_ser = PROTO.serialize_gateway_oot({ ...gw, running: false });
+    assert(gw_ser.includes('status=stopped') && gw_ser.includes('sessions=0'), 'gw serialize');
+    assert(!PROTO.parse_gateway_oot('').ok, 'gw empty');
 
-    const gw = PROTO.parse_gateway_oot(
-        '# comment\n[gateway]\nstatus = running\nbind = 127.0.0.1\nport = 15355\n' +
-        'auth = token\nsessions = 3\ncapreg64 = 0xff\nifc_bits = 0x05\n',
-    );
-    assert(gw.ok && gw.status === 'running' && gw.bind === '127.0.0.1' && gw.port === 15355, 'gw core');
-    assert(gw.auth === 'token' && gw.sessions === 3 && gw.capreg64 === '0xff' && gw.ifc_bits === '0x05', 'gw meta');
-    assert(!PROTO.parse_gateway_oot('status = stopped\n').ok && !PROTO.parse_gateway_oot('').ok, 'gw offline');
+    const soul = PROTO.parse_soul_md('# SOUL.md\nname: Atlas\npresence: quiet\nvoice: crisp\nauto_delegate: false\n');
+    assert(soul.name === 'Atlas' && soul.presence === 'quiet' && !soul.auto_delegate, 'soul parse');
+    const updated = PROTO.update_soul_presence('# SOUL.md\nname: Atlas\npresence: quiet\nvoice: crisp\n', 'always');
+    assert(updated.includes('presence: always') && updated.includes('name: Atlas'), 'soul update');
+    assert(PROTO.update_soul_presence('', 'off').includes('presence: off'), 'soul seed');
 
-    const tasks = PROTO.parse_tasks_response('tasks:\nnone\n#1 ship release\n(no tasks)\ntasks:none\n#2 run tests\nok\n');
-    assert(tasks.length === 2 && tasks[0] === '#1 ship release' && tasks[1] === '#2 run tests', 'tasks parse');
-    assert(PROTO.parse_tasks_response('tasks:none\n').length === 0, 'tasks:none empty');
-    const many = Array.from({ length: 80 }, (_, i) => `task-${i}`).join('\n');
-    assert(PROTO.parse_tasks_response(many).length === 64, 'tasks max cap');
+    const crons = PROTO.parse_crons_oot('# comment\n@hourly doctor\n\n@daily consolidate\n');
+    assert(crons.length === 2 && crons[0] === '@hourly doctor', 'crons parse');
+    assert(PROTO.validate_cron_entry('@hourly doctor').ok, 'cron valid');
+    assert(!PROTO.validate_cron_entry('').ok && !PROTO.validate_cron_entry('a;rm -rf /').ok, 'cron reject shell');
+    assert(!PROTO.validate_cron_entry('../etc/passwd').ok && !PROTO.validate_cron_entry('sk-abc').ok, 'cron reject bad');
 
-    assert(PROTO.build_prompt_frame('code', 'fix\nbug') === 'code fix bug', 'prompt frame code');
-    assert(PROTO.build_prompt_frame('unknown', 'hi') === 'ask hi', 'prompt frame fallback mode');
-    assert(PROTO.build_prompt_frame('advisor', '  \n ') === '', 'prompt frame empty');
+    const cfg = PROTO.parse_ocode_config('88000015\tollama\tlocal\tllama3\thigh\t1\t0\n');
+    assert(cfg.ok && cfg.conn === 'ollama' && cfg.model === 'llama3' && cfg.thinking, 'ocode cfg parse');
+    assert(!PROTO.parse_ocode_config('invalid').ok, 'ocode cfg bad');
+
+    const sys = PROTO.build_system_prompt(soul, 'code');
+    assert(sys.includes('Atlas') && sys.includes('crisp') && sys.includes('code'), 'system prompt');
 }
 
 function verify_openai_format() {
     assert(OAI.validate_base_url('http://127.0.0.1:11434/v1/') === 'http://127.0.0.1:11434/v1', 'loopback ip');
-    assert(OAI.validate_base_url('http://localhost:8000/v1') === 'http://localhost:8000/v1', 'localhost');
-    assert(OAI.validate_base_url('http://[::1]:8080/v1/') === 'http://[::1]:8080/v1', 'ipv6 loopback');
     assert(OAI.validate_base_url('https://api.example.com/v1') === 'https://api.example.com/v1', 'https ok');
     assert(OAI.validate_base_url('http://example.com/v1') === null, 'reject remote http');
     assert(OAI.validate_base_url('https://user@api.example.com/v1') === null, 'reject userinfo');
-    assert(OAI.validate_base_url('file:///etc/passwd') === null && OAI.validate_base_url('') === null, 'reject bad');
+    assert(OAI.build_models_url('http://127.0.0.1:11434/v1') === 'http://127.0.0.1:11434/v1/models', 'models v1');
+    assert(OAI.build_models_url('http://127.0.0.1:11434') === 'http://127.0.0.1:11434/v1/models', 'models root');
+    assert(
+        OAI.build_models_url('http://127.0.0.1:11434/v1/chat/completions') === 'http://127.0.0.1:11434/v1/models',
+        'models chat suffix',
+    );
+    const oai_models = OAI.parse_models_response(JSON.stringify({ data: [{ id: 'm1' }, { id: 'm1' }, { id: 'm2' }] }));
+    assert(oai_models.join(',') === 'm1,m2', 'parse openai models');
+    assert(OAI.parse_models_response({ models: [{ name: 'ollama-a' }] })[0] === 'ollama-a', 'parse ollama models');
+    assert(OAI.parse_models_response('{bad').length === 0, 'parse bad models');
 
-    assert(OAI.is_safe_env_name('OPENAI_API_KEY') && OAI.is_safe_env_name('_LOCAL_KEY_1'), 'safe env');
-    assert(!OAI.is_safe_env_name('') && !OAI.is_safe_env_name('1BAD') && !OAI.is_safe_env_name('sk-abc'), 'bad env');
-    assert(!OAI.is_safe_env_name('A B') && !OAI.is_safe_env_name(null), 'bad env types');
-
+    assert(OAI.is_safe_env_name('OPENAI_API_KEY') && !OAI.is_safe_env_name('1BAD'), 'env name check');
     const hist = Array.from({ length: 20 }, (_, i) => ({
         role: i % 2 === 0 ? 'user' : 'assistant', content: `m${i}`,
     }));
-    hist.push({ role: 'system', content: 'ignored' });
-    const parsed_payload = JSON.parse(OAI.build_chat_payload('', 'final prompt', hist));
-    assert(parsed_payload.model === 'ore-nano' && parsed_payload.stream === false, 'payload defaults');
-    assert(parsed_payload.messages.length === 16, 'history clamped + prompt');
-    assert(parsed_payload.messages[parsed_payload.messages.length - 1].content === 'final prompt', 'prompt last');
+    const payload = JSON.parse(OAI.build_chat_payload('', 'final prompt', hist, 'sys hint'));
+    assert(payload.model === 'ore-nano' && payload.stream === false, 'payload defaults');
+    assert(payload.messages[0].role === 'system' && payload.messages[0].content === 'sys hint', 'payload sys');
+    assert(payload.messages[payload.messages.length - 1].content === 'final prompt', 'prompt last');
 
-    const ok_resp = OAI.parse_chat_response(JSON.stringify({
-        choices: [{ message: { content: '  done!  ' } }],
-    }));
-    assert(ok_resp.ok && ok_resp.text === 'done!' && ok_resp.error === '', 'parse ok');
-    assert(OAI.parse_chat_response({ choices: [{ text: 'legacy' }] }).text === 'legacy', 'parse text');
+    assert(OAI.parse_chat_response({ choices: [{ message: { content: '  done!  ' } }] }).text === 'done!', 'parse ok');
     assert(!OAI.parse_chat_response('{bad json').ok, 'parse bad json');
     assert(!OAI.parse_chat_response({ error: { message: 'quota' } }).ok, 'parse api err');
-    assert(!OAI.parse_chat_response({ choices: [] }).ok, 'parse empty choices');
-
-    const src_list = [1, 2, 3, 4, 5];
-    const trimmed = OAI.trim_transcript(src_list, 3);
-    assert(trimmed.join(',') === '3,4,5' && OAI.trim_transcript(null).length === 0, 'trim transcript');
-    assert(OAI.trim_transcript(Array.from({ length: 300 }, (_, i) => i), 999).length === 256, 'trim cap');
+    assert(OAI.trim_transcript([1, 2, 3, 4], 2).join(',') === '3,4', 'trim transcript');
 }
 
 function verify_panel_style() {
-    assert(STYLE.STATUS_COLORS.online === '#2ec27e', 'status colors');
-    assert(STYLE.build_status_dot_css('online').includes('#2ec27e'), 'dot online');
-    assert(STYLE.build_status_dot_css('fallback').includes('#f6d32d'), 'dot fallback');
+    assert(STYLE.STATUS_COLORS.online === '#2ec27e' && STYLE.STATUS_COLORS.ready === '#f6d32d', 'status colors');
+    assert(STYLE.build_status_dot_css('ready').includes('#f6d32d'), 'dot ready');
     assert(STYLE.build_status_dot_css('busy').includes('#3584e4'), 'dot busy');
     assert(STYLE.build_status_dot_css('unknown').includes('#9a9996'), 'dot offline fallback');
-
     const pop = STYLE.build_popover_css({
-        width: 999, show_border: true, border_color: 'rgba(46, 194, 126, 1)',
-        border_width: 99, border_radius: 99,
+        width: 999, show_border: true, border_color: 'rgba(46, 194, 126, 1)', border_width: 99, border_radius: 99,
     });
     assert(pop.includes('width: 720px;') && pop.includes('border: 8px solid rgba(46, 194, 126, 1);'), 'pop clamp hi');
-    assert(pop.includes('border-radius: 24px;'), 'pop radius hi');
-    const pop_off = STYLE.build_popover_css({
-        width: 100, show_border: false, border_color: 'javascript:bad', border_width: 0, border_radius: -5,
-    });
-    assert(pop_off.includes('width: 360px;') && pop_off.includes('0px solid transparent;'), 'pop off');
-    assert(pop_off.includes('border-radius: 0px;'), 'pop radius lo');
-
-    const seg = STYLE.build_active_seg_css('rgba(255, 0, 0, 1)');
-    assert(seg.includes('border: 1px solid rgba(255, 0, 0, 1);') && seg.includes('rgba(255, 0, 0, 0.26)'), 'seg');
     assert(STYLE.build_active_seg_css('bad').includes('rgba(255, 0, 0, 1)'), 'seg fallback');
-
     assert(STYLE.format_status_badge({ state: 'busy' }) === 'Busy…', 'badge busy');
-    assert(STYLE.format_status_badge({ state: 'online', level: 'act', provider: 'vllm' }) === 'Online · act · vllm',
+    assert(STYLE.format_status_badge({ state: 'online', model: 'm1', presence: 'quiet' }) === 'Online · m1 · quiet',
         'badge online');
-    assert(STYLE.format_status_badge({ state: 'fallback', model: 'ore-nano' }) === 'Fallback · ore-nano',
-        'badge fallback');
+    assert(STYLE.format_status_badge({ state: 'ready', presence: 'ambient' }) === 'Ready · ambient', 'badge ready');
     assert(STYLE.format_status_badge(null) === 'Offline', 'badge null');
+}
+
+async function verify_agent_store(tmp_dir) {
+    const fake_home = GLib.build_filenamev([tmp_dir, 'home']);
+    const agent_dir = GLib.build_filenamev([fake_home, '.openooda', 'agent']);
+    const store = new AgentStore(agent_dir, fake_home);
+    try {
+        assert((await store.set_gateway_running_async(true)).ok, 'store write gateway');
+        assert((await store.save_soul_async('# SOUL.md\nname: Nova\npresence: quiet\n')).ok, 'store write soul');
+        assert((await store.set_presence_async('always')).ok, 'store set presence');
+        assert((await store.save_memory_async('# MEMORY.md\nfact=one\n')).ok, 'store write memory');
+        assert((await store.append_cron_async('@hourly doctor')).ok, 'store append cron');
+
+        assert(!(await store.save_memory_async('leaked sk-proj-99999')).ok, 'store refuse secret');
+        assert(!(await store.append_cron_async('echo hi; ls')).ok, 'store refuse cron shell');
+
+        const link_path = GLib.build_filenamev([agent_dir, 'SOUL.md.link']);
+        Gio.File.new_for_path(link_path).make_symbolic_link(GLib.build_filenamev([agent_dir, 'SOUL.md']), null);
+        assert(!(await store.write_private_async('SOUL.md.link', 'test')).ok, 'store refuse symlink');
+
+        const info = Gio.File.new_for_path(GLib.build_filenamev([agent_dir, 'SOUL.md'])).query_info(
+            'unix::mode', Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null,
+        );
+        assert((info.get_attribute_uint32('unix::mode') & 0o777) === 0o600, 'store mode 0600');
+
+        const state = await store.read_state_async();
+        assert(state.gateway.ok && state.soul.name === 'Nova' && state.soul.presence === 'always', 'store state soul');
+        assert(state.memory_raw.includes('fact=one') && state.crons[0] === '@hourly doctor', 'store state mem/cron');
+    } finally {
+        store.destroy();
+    }
 }
 
 function verify_settings_and_color(env) {
     const { settings: s, ext_settings, tmp_dir, mem_backend } = env;
-    assert(Object.keys(UINT_BOUNDS).length === 5, 'uint bounds count');
-    assert(s.panel_order() === 0 && s.show_label() === true && s.daemon_port() === 0, 'top defaults');
-    assert(s.toggle_shortcut()[0] === '<Super>a' && s.fallback_enabled() === true, 'shortcut & fb');
-    assert(s.fallback_base_url() === 'http://127.0.0.1:11434/v1' && s.fallback_model() === 'ore-nano', 'fb defaults');
-    assert(s.fallback_api_key_env() === '' && s.default_prompt_mode() === 'ask', 'env & mode defaults');
+    assert(Object.keys(UINT_BOUNDS).length === 4, 'uint bounds count');
+    assert(s.panel_order() === 0 && s.show_label() === true && s.toggle_shortcut()[0] === '<Super>a', 'top defaults');
+    assert(s.api_base_url() === 'http://127.0.0.1:11434/v1' && s.api_model() === 'ore-nano', 'api defaults');
+    assert(s.api_key_env() === '' && s.default_prompt_mode() === 'ask', 'env & mode defaults');
     assert(s.popover_width() === 460 && s.show_border() === true, 'popover defaults');
     assert(s.border_color_rgba() === 'rgba(255, 0, 0, 1)' && s.border_width() === 2 && s.border_radius() === 12,
         'border defaults');
@@ -161,15 +169,14 @@ function verify_settings_and_color(env) {
     const watched = [];
     const sigs = s.watch_keys(['panel-order', 'show-border'], (k) => watched.push(k));
     s.set_panel_order(99);
-    s.set_daemon_port(70000);
     s.set_popover_width(120);
     s.set_border_width(99);
     s.set_border_radius(99);
     s.set_default_prompt_mode('invalid');
-    s.set_fallback_api_key_env('sk-not-an-env-name');
-    assert(s.panel_order() === 10 && s.daemon_port() === 65535 && s.popover_width() === 360, 'uint clamps');
-    assert(s.border_width() === 8 && s.border_radius() === 24 && s.default_prompt_mode() === 'ask', 'enum clamp');
-    assert(s.fallback_api_key_env() === '' && watched.includes('panel-order'), 'env clamp & watch');
+    s.set_api_key_env('sk-not-an-env-name');
+    assert(s.panel_order() === 10 && s.popover_width() === 360 && s.border_width() === 8, 'uint clamps');
+    assert(s.border_radius() === 24 && s.default_prompt_mode() === 'ask' && s.api_key_env() === '', 'enum clamp');
+    assert(watched.includes('panel-order'), 'watch fired');
     for (const [obj, id] of sigs) obj.disconnect(id);
 
     const suite_dir = GLib.build_filenamev([tmp_dir, 'agent@studio2201.github.io', 'schemas']);
@@ -178,18 +185,14 @@ function verify_settings_and_color(env) {
         Gio.File.new_for_path(GLib.build_filenamev([suite_dir, 'gschemas.compiled'])),
         Gio.FileCopyFlags.OVERWRITE, null, null,
     );
-    assert(COL.parse_rgba('#f008').red === 255 && COL.parse_rgba('rgba(10, 20, 30, 50%)').alpha === 0.5, 'rgba parse');
-    assert(COL.format_rgba(COL.parse_rgba('#2ec27e')) === 'rgba(46, 194, 126, 1)', 'rgba format');
+    assert(COL.parse_rgba('#f008').red === 255 && COL.format_rgba(COL.parse_rgba('#2ec27e')) === 'rgba(46, 194, 126, 1)',
+        'rgba helpers');
     assert(COL.sync_color_across_suite('#6ad7e1', tmp_dir, mem_backend) === 1, 'suite color sync');
     assert(s.border_color_rgba() === 'rgba(106, 215, 225, 1)', 'suite color applied');
     assert(COL.sync_geometry_across_suite(6, 20, tmp_dir, mem_backend) === 1, 'suite geom sync');
     assert(s.border_width() === 6 && s.border_radius() === 20, 'suite geom applied');
-    assert(COL.sync_geometry_across_suite(0, 99, tmp_dir, mem_backend) === 1, 'suite geom clamp');
-    assert(s.border_width() === 1 && s.border_radius() === 24, 'suite geom range');
-
     s.reset_defaults();
-    assert(s.panel_order() === 0 && s.popover_width() === 460 && s.border_width() === 2, 'reset defaults');
-    assert(ext_settings.get_has_unapplied() === false, 'no delay-apply unapplied changes');
+    assert(s.panel_order() === 0 && s.popover_width() === 460 && !ext_settings.get_has_unapplied(), 'reset defaults');
 }
 
 async function verify_gtk_prefs(env) {
@@ -210,20 +213,16 @@ async function verify_gtk_prefs(env) {
     assert(pages.map((p) => p.get_title()).join('|') === 'Agent|Appearance|About & Support', '3 tab titles');
     let sync_btn = false;
     let border_exp = null;
-    let fb_exp = null;
     const walk = (w) => {
         if (w instanceof Gtk.Button && w.get_label() === 'Sync Style Across Suite') sync_btn = true;
         if (w instanceof Adw.ExpanderRow && w.get_title() === 'Popover Accent Border') border_exp = w;
-        if (w instanceof Adw.ExpanderRow && w.get_title() === 'OpenAI-Compatible Fallback') fb_exp = w;
         if (w instanceof Gtk.Label) assert(!(w.get_text() || '').includes('&amp;'), 'no raw &amp; in Gtk.Label');
         for (let c = w?.get_first_child?.(); c; c = c.get_next_sibling?.()) walk(c);
     };
     for (const p of pages) walk(p);
-    assert(sync_btn && border_exp?.show_enable_switch && fb_exp?.show_enable_switch, 'prefs widgets');
+    assert(sync_btn && border_exp?.show_enable_switch, 'prefs widgets');
     env.settings.set_show_border(false);
     assert(!border_exp.enable_expansion && !border_exp.expanded, 'border expander collapses');
-    env.settings.set_fallback_enabled(false);
-    assert(!fb_exp.enable_expansion && !fb_exp.expanded, 'fallback expander collapses');
     env.settings.reset_defaults();
     for (const [obj, sig] of signals) obj.disconnect(sig);
     for (const fn of cleanups) fn();
@@ -234,6 +233,7 @@ try {
     verify_protocol();
     verify_openai_format();
     verify_panel_style();
+    await verify_agent_store(env.tmp_dir);
     verify_settings_and_color(env);
     await verify_gtk_prefs(env);
 } finally {

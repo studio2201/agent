@@ -176,14 +176,14 @@ function verify_schema_and_metadata() {
     ]);
     const xml = read_text(schema_path);
     const req_keys = [
-        'panel-order', 'show-label', 'toggle-shortcut', 'daemon-port', 'fallback-enabled',
-        'fallback-base-url', 'fallback-model', 'fallback-api-key-env', 'default-prompt-mode',
-        'popover-width', 'show-border', 'border-color-rgba', 'border-width', 'border-radius',
+        'panel-order', 'show-label', 'toggle-shortcut', 'api-base-url', 'api-model',
+        'api-key-env', 'default-prompt-mode', 'popover-width', 'show-border',
+        'border-color-rgba', 'border-width', 'border-radius',
     ];
     for (const k of req_keys) assert(xml.includes(`name="${k}"`), `Schema missing key ${k}`);
     const req_ranges = [
-        '<range min="0" max="10"/>', '<range min="0" max="65535"/>',
-        '<range min="360" max="720"/>', '<range min="1" max="8"/>', '<range min="0" max="24"/>',
+        '<range min="0" max="10"/>', '<range min="360" max="720"/>',
+        '<range min="1" max="8"/>', '<range min="0" max="24"/>',
     ];
     for (const r of req_ranges) assert(xml.includes(r), `Schema missing ${r}`);
 

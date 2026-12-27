@@ -3,7 +3,7 @@
 
 export const STATUS_COLORS = Object.freeze({
     online: '#2ec27e',
-    fallback: '#f6d32d',
+    ready: '#f6d32d',
     busy: '#3584e4',
     offline: '#9a9996',
 });
@@ -61,16 +61,15 @@ export function build_active_seg_css(border_color) {
 
 export function format_status_badge(status) {
     if (!status || typeof status !== 'object') return 'Offline';
-    const state = String(status.state ?? (status.ok ? 'online' : 'offline')).toLowerCase();
+    const state = String(status.state ?? 'offline').toLowerCase();
     if (state === 'busy') return 'Busy…';
+    const presence = String(status.presence || '').trim();
     if (state === 'online') {
-        const level = String(status.level || 'observe');
-        const provider = String(status.provider || '').trim();
-        return provider ? `Online · ${level} · ${provider}` : `Online · ${level}`;
-    }
-    if (state === 'fallback') {
         const model = String(status.model || '').trim();
-        return model ? `Fallback · ${model}` : 'Fallback · HTTP';
+        return ['Online', model, presence].filter(Boolean).join(' · ');
+    }
+    if (state === 'ready') {
+        return ['Ready', presence].filter(Boolean).join(' · ');
     }
     return 'Offline';
 }

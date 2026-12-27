@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Native GNOME Shell chat, tasks, and memory popover for the OODA Agent.
+// Native GNOME Shell chat, stack, and memory popover for the OODA Agent.
 
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
@@ -7,24 +7,24 @@ import Pango from 'gi://Pango';
 import St from 'gi://St';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import { build_active_seg_css, build_popover_css } from '../../core/agent/panel_style.js';
-import { AUTHORITY_LEVELS, PROMPT_MODES } from '../../core/agent/protocol.js';
+import { PRESENCE_MODES, PROMPT_MODES } from '../../core/agent/protocol.js';
 
 const MAX_MESSAGES = 64;
-const LEVEL_LABELS = { observe: 'Observe', advise: 'Advise', act: 'Act', autonomous: 'Auto' };
+const PRESENCE_LABELS = { ambient: 'Ambient', always: 'Always', quiet: 'Quiet', off: 'Off' };
 const MODE_LABELS = { ask: 'Ask', code: 'Code', advisor: 'Advisor' };
 const ROLE_LABELS = { user: 'You', assistant: 'OODA', error: 'Error' };
-const TAB_IDS = ['chat', 'tasks', 'memory'];
-const TAB_LABELS = { chat: 'Chat', tasks: 'Tasks', memory: 'Memory' };
+const TAB_IDS = ['chat', 'stack', 'memory'];
+const TAB_LABELS = { chat: 'Chat', stack: 'Stack', memory: 'Memory' };
 const VBOX = { orientation: Clutter.Orientation.VERTICAL, x_expand: true };
 
 export class AgentChatPopover {
     constructor(menu, settings, views, callbacks = {}) {
         Object.assign(this, {
             _menu: menu, _settings: settings, _views: views ?? null, _callbacks: callbacks ?? {},
-            _signals: [], _destroyed: false, _busy: false, _online: false, _scroll_idle_id: 0,
-            _active_tab: 'chat', _active_level: '', _last_assistant: '',
+            _signals: [], _destroyed: false, _busy: false, _scroll_idle_id: 0,
+            _active_tab: 'chat', _active_presence: 'ambient', _last_assistant: '',
             _active_mode: settings?.default_prompt_mode?.() || 'ask',
-            _level_btns: new Map(), _tab_btns: new Map(), _mode_btns: new Map(),
+            _presence_btns: new Map(), _tab_btns: new Map(), _mode_btns: new Map(),
         });
         this._item = new PopupMenu.PopupBaseMenuItem({ can_focus: false, reactive: false });
         this._root = new St.BoxLayout({ ...VBOX, style_class: 'agent-popover-root' });
@@ -32,15 +32,15 @@ export class AgentChatPopover {
         this._menu.addMenuItem(this._item);
 
         this._root.add_child(this._build_header());
-        this._root.add_child(this._build_seg_bar(AUTHORITY_LEVELS, LEVEL_LABELS, this._level_btns, (lvl) => {
-            if (this._online) this._callbacks?.on_set_level?.(lvl);
+        this._root.add_child(this._build_seg_bar(PRESENCE_MODES, PRESENCE_LABELS, this._presence_btns, (mode) => {
+            this._callbacks?.on_set_presence?.(mode);
         }));
         this._root.add_child(this._build_seg_bar(TAB_IDS, TAB_LABELS, this._tab_btns, (t) => this._select_tab(t)));
 
         this._content_box = new St.BoxLayout(VBOX);
         this._chat_box = this._build_chat_view();
         this._content_box.add_child(this._chat_box);
-        for (const box of [this._views?.tasks_box, this._views?.memory_box]) {
+        for (const box of [this._views?.stack_box, this._views?.memory_box]) {
             if (!box || box.get_parent()) continue;
             box.visible = false;
             this._content_box.add_child(box);
@@ -48,7 +48,7 @@ export class AgentChatPopover {
         this._root.add_child(this._content_box);
         this._root.add_child(this._build_footer());
 
-        this.set_level('', false);
+        this.set_presence('ambient');
         this.set_mode(this._active_mode);
         this._sync_tabs();
         this.apply_style();
@@ -68,9 +68,9 @@ export class AgentChatPopover {
         this._status_pill = new St.Label({
             text: 'Offline', style_class: 'agent-status-pill', y_align: Clutter.ActorAlign.CENTER,
         });
-        this._daemon_btn = this._make_btn('Start', 'agent-action-btn', () => this._callbacks?.on_daemon_toggle?.());
+        this._gateway_btn = this._make_btn('Start', 'agent-action-btn', () => this._callbacks?.on_gateway_toggle?.());
         this._refresh_btn = this._make_btn('Refresh', 'agent-action-btn', () => this._callbacks?.on_refresh?.());
-        for (const c of [title, this._status_pill, new St.Widget({ x_expand: true }), this._daemon_btn, this._refresh_btn]) {
+        for (const c of [title, this._status_pill, new St.Widget({ x_expand: true }), this._gateway_btn, this._refresh_btn]) {
             row.add_child(c);
         }
         return row;
@@ -123,7 +123,8 @@ export class AgentChatPopover {
     _build_footer() {
         const row = new St.BoxLayout({ style_class: 'agent-footer-row', x_expand: true });
         row.add_child(this._make_btn('Open TUI', 'agent-action-btn', () => this._callbacks?.on_open_tui?.()));
-        row.add_child(this._make_btn('Web UI', 'agent-action-btn', () => this._callbacks?.on_open_wui?.()));
+        row.add_child(this._make_btn('Swarm', 'agent-action-btn', () => this._callbacks?.on_open_swarm?.()));
+        row.add_child(this._make_btn('Agent Dir', 'agent-action-btn', () => this._callbacks?.on_open_dir?.()));
         row.add_child(new St.Widget({ x_expand: true }));
         row.add_child(this._make_btn('Settings…', 'agent-action-btn', () => this._callbacks?.on_open_prefs?.()));
         return row;
@@ -136,7 +137,7 @@ export class AgentChatPopover {
     }
     _sync_tabs() {
         if (this._chat_box) this._chat_box.visible = this._active_tab === 'chat';
-        if (this._views?.tasks_box) this._views.tasks_box.visible = this._active_tab === 'tasks';
+        if (this._views?.stack_box) this._views.stack_box.visible = this._active_tab === 'stack';
         if (this._views?.memory_box) this._views.memory_box.visible = this._active_tab === 'memory';
         this._apply_seg_group(this._tab_btns, this._active_tab);
     }
@@ -169,28 +170,23 @@ export class AgentChatPopover {
             border_color: this._settings.border_color_rgba(),
             border_width: this._settings.border_width(), border_radius: this._settings.border_radius(),
         });
-        this._apply_seg_group(this._level_btns, this._active_level);
+        this._apply_seg_group(this._presence_btns, this._active_presence);
         this._apply_seg_group(this._tab_btns, this._active_tab);
         this._apply_seg_group(this._mode_btns, this._active_mode);
     }
-    set_status(state, label, daemon_running) {
+    set_status(state, label, gateway_running) {
         if (this._destroyed) return;
         if (this._status_pill) this._status_pill.text = label || state || 'Offline';
-        if (this._daemon_btn) this._daemon_btn.label = daemon_running ? 'Stop' : 'Start';
+        if (this._gateway_btn) this._gateway_btn.label = gateway_running ? 'Pause' : 'Start';
     }
-    set_level(level, online) {
+    set_presence(mode) {
         if (this._destroyed) return;
-        this._active_level = level || '';
-        this._online = Boolean(online);
-        for (const btn of this._level_btns.values()) {
-            btn.reactive = btn.can_focus = this._online;
-            btn.opacity = this._online ? 255 : 115;
-        }
-        this._apply_seg_group(this._level_btns, this._active_level);
+        this._active_presence = PRESENCE_MODES.includes(mode) ? mode : 'ambient';
+        this._apply_seg_group(this._presence_btns, this._active_presence);
     }
     set_mode(mode) {
         if (this._destroyed) return;
-        this._active_mode = mode || 'ask';
+        this._active_mode = PROMPT_MODES.includes(mode) ? mode : 'ask';
         this._apply_seg_group(this._mode_btns, this._active_mode);
     }
     set_busy(busy) {
@@ -239,10 +235,10 @@ export class AgentChatPopover {
         this._cancel_scroll_idle();
         for (const [obj, id] of this._signals) { try { obj.disconnect(id); } catch (_e) { /* disposed */ } }
         this._signals.length = 0;
-        for (const m of [this._level_btns, this._tab_btns, this._mode_btns]) m.clear();
+        for (const m of [this._presence_btns, this._tab_btns, this._mode_btns]) m.clear();
         this._item?.destroy();
         this._item = this._root = this._content_box = this._chat_box = this._scroll = this._transcript_box = null;
-        this._entry = this._send_btn = this._cancel_btn = this._daemon_btn = this._refresh_btn = null;
+        this._entry = this._send_btn = this._cancel_btn = this._gateway_btn = this._refresh_btn = null;
         this._status_pill = this._menu = this._settings = this._views = this._callbacks = null;
     }
 }

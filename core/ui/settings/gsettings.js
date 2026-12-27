@@ -4,20 +4,18 @@
 import { PROMPT_MODES } from '../../agent/protocol.js';
 import { is_safe_env_name } from '../../agent/openai_format.js';
 
-const DEFAULT_FALLBACK_URL = 'http://127.0.0.1:11434/v1';
-const DEFAULT_FALLBACK_MODEL = 'ore-nano';
+const DEFAULT_API_URL = 'http://127.0.0.1:11434/v1';
+const DEFAULT_API_MODEL = 'ore-nano';
 const DEFAULT_BORDER_COLOR = 'rgba(255, 0, 0, 1)';
 const DEFAULT_SHORTCUT = Object.freeze(['<Super>a']);
 
 const BOOL_KEYS = Object.freeze([
     'show-label',
-    'fallback-enabled',
     'show-border',
 ]);
 
 export const UINT_BOUNDS = Object.freeze({
     'panel-order': Object.freeze([0, 10, 0]),
-    'daemon-port': Object.freeze([0, 65535, 0]),
     'popover-width': Object.freeze([360, 720, 460]),
     'border-width': Object.freeze([1, 8, 2]),
     'border-radius': Object.freeze([0, 24, 12]),
@@ -97,30 +95,30 @@ export class ExtensionSettings {
         this.ext.set_strv('toggle-shortcut', next);
     }
 
-    fallback_base_url() { return this._get_str('fallback-base-url', DEFAULT_FALLBACK_URL); }
-    set_fallback_base_url(v) {
-        const next = String(v ?? '').trim() || DEFAULT_FALLBACK_URL;
-        this._set_str('fallback-base-url', next);
+    api_base_url() { return this._get_str('api-base-url', DEFAULT_API_URL); }
+    set_api_base_url(v) {
+        const next = String(v ?? '').trim() || DEFAULT_API_URL;
+        this._set_str('api-base-url', next);
     }
 
-    fallback_model() { return this._get_str('fallback-model', DEFAULT_FALLBACK_MODEL); }
-    set_fallback_model(v) {
-        const next = String(v ?? '').trim() || DEFAULT_FALLBACK_MODEL;
-        this._set_str('fallback-model', next);
+    api_model() { return this._get_str('api-model', DEFAULT_API_MODEL); }
+    set_api_model(v) {
+        const next = String(v ?? '').trim() || DEFAULT_API_MODEL;
+        this._set_str('api-model', next);
     }
 
-    fallback_api_key_env() {
-        if (!this._cache.has('fallback-api-key-env')) {
-            const raw = String(this.ext.get_string('fallback-api-key-env') ?? '').trim();
-            this._cache.set('fallback-api-key-env', is_safe_env_name(raw) ? raw : '');
+    api_key_env() {
+        if (!this._cache.has('api-key-env')) {
+            const raw = String(this.ext.get_string('api-key-env') ?? '').trim();
+            this._cache.set('api-key-env', is_safe_env_name(raw) ? raw : '');
         }
-        return this._cache.get('fallback-api-key-env');
+        return this._cache.get('api-key-env');
     }
 
-    set_fallback_api_key_env(v) {
+    set_api_key_env(v) {
         const raw = String(v ?? '').trim();
         const next = is_safe_env_name(raw) ? raw : '';
-        this._set_str('fallback-api-key-env', next);
+        this._set_str('api-key-env', next);
     }
 
     default_prompt_mode() {
@@ -147,11 +145,9 @@ export class ExtensionSettings {
         this.set_panel_order(0);
         this.set_show_label(true);
         this.set_toggle_shortcut(DEFAULT_SHORTCUT);
-        this.set_daemon_port(0);
-        this.set_fallback_enabled(true);
-        this.set_fallback_base_url(DEFAULT_FALLBACK_URL);
-        this.set_fallback_model(DEFAULT_FALLBACK_MODEL);
-        this.set_fallback_api_key_env('');
+        this.set_api_base_url(DEFAULT_API_URL);
+        this.set_api_model(DEFAULT_API_MODEL);
+        this.set_api_key_env('');
         this.set_default_prompt_mode('ask');
         this.set_popover_width(460);
         this.set_show_border(true);

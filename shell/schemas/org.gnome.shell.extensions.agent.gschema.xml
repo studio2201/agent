@@ -17,36 +17,25 @@
       <summary>Global toggle shortcut</summary>
       <description>Keybinding to toggle the OODA Agent top-left popover.</description>
     </key>
-    <key name="daemon-port" type="u">
-      <range min="0" max="65535"/>
-      <default>0</default>
-      <summary>ooda-ocode loopback port override</summary>
-      <description>Loopback TCP port for ooda-ocode (0 = auto-detect from agent.port or 15355).</description>
-    </key>
-    <key name="fallback-enabled" type="b">
-      <default>true</default>
-      <summary>Enable OpenAI-compatible HTTP fallback</summary>
-      <description>Fall back to a direct /v1/chat/completions endpoint when ooda-ocode is offline.</description>
-    </key>
-    <key name="fallback-base-url" type="s">
+    <key name="api-base-url" type="s">
       <default>'http://127.0.0.1:11434/v1'</default>
-      <summary>Fallback API base URL</summary>
-      <description>Base URL for direct OpenAI-compatible /v1/chat/completions requests.</description>
+      <summary>OpenAI-compatible API base URL</summary>
+      <description>Base URL for OpenAI-compatible /v1/models and /v1/chat/completions requests.</description>
     </key>
-    <key name="fallback-model" type="s">
+    <key name="api-model" type="s">
       <default>'ore-nano'</default>
-      <summary>Fallback model name</summary>
-      <description>Model identifier sent with fallback /v1/chat/completions requests.</description>
+      <summary>Chat model identifier</summary>
+      <description>Model identifier sent with /v1/chat/completions requests.</description>
     </key>
-    <key name="fallback-api-key-env" type="s">
+    <key name="api-key-env" type="s">
       <default>''</default>
-      <summary>Fallback API key environment variable name</summary>
+      <summary>API key environment variable name</summary>
       <description>Name of an environment variable holding a bearer token (raw secrets are never stored in GSettings).</description>
     </key>
     <key name="default-prompt-mode" type="s">
       <default>'ask'</default>
       <summary>Default chat prompt mode</summary>
-      <description>Initial prompt verb selected in the popover (ask, code, or advisor).</description>
+      <description>Initial prompt mode selected in the popover (ask, code, or advisor).</description>
     </key>
     <key name="popover-width" type="u">
       <range min="360" max="720"/>

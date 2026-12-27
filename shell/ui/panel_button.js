@@ -17,11 +17,11 @@ class AgentPanelButton extends PanelMenu.Button {
         this._clickGesture?.set_enabled(false);
         this._callbacks = callbacks ?? {};
         this._destroyed = false;
-        this._daemon_running = false;
+        this._gateway_running = false;
         this._evt_id = 0;
         this._quick_menu = null;
         this._quick_mgr = null;
-        this._daemon_item = null;
+        this._gateway_item = null;
 
         this.accessible_name = 'OODA Agent';
         const box = new St.BoxLayout({ style_class: 'panel-status-menu-box agent-panel-box' });
@@ -69,11 +69,12 @@ class AgentPanelButton extends PanelMenu.Button {
         this._quick_menu.actor.hide();
         this._quick_mgr.addMenu(this._quick_menu);
 
-        this._daemon_item = this._add_quick_item('Start ooda-ocode Daemon', () => {
-            this._callbacks?.on_daemon_toggle?.();
+        this._gateway_item = this._add_quick_item('Activate Agent Gateway', () => {
+            this._callbacks?.on_gateway_toggle?.();
         });
-        this._add_quick_item('Open TUI', () => this._callbacks?.on_open_tui?.());
-        this._add_quick_item('Open Web UI', () => this._callbacks?.on_open_wui?.());
+        this._add_quick_item('Open ooda-ocode TUI', () => this._callbacks?.on_open_tui?.());
+        this._add_quick_item('Open ooda-ocode Swarm', () => this._callbacks?.on_open_swarm?.());
+        this._add_quick_item('Open Agent Folder', () => this._callbacks?.on_open_dir?.());
         this._quick_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._add_quick_item('Agent Settings…', () => this._callbacks?.on_open_prefs?.());
     }
@@ -143,13 +144,13 @@ class AgentPanelButton extends PanelMenu.Button {
         this.accessible_name = tooltip_text || 'OODA Agent';
     }
 
-    set_daemon_running(running) {
+    set_gateway_running(running) {
         if (this._destroyed) return;
-        this._daemon_running = Boolean(running);
-        if (this._daemon_item) {
-            this._daemon_item.label.text = this._daemon_running
-                ? 'Stop ooda-ocode Daemon'
-                : 'Start ooda-ocode Daemon';
+        this._gateway_running = Boolean(running);
+        if (this._gateway_item) {
+            this._gateway_item.label.text = this._gateway_running
+                ? 'Pause Agent Gateway'
+                : 'Activate Agent Gateway';
         }
     }
 
@@ -175,7 +176,7 @@ class AgentPanelButton extends PanelMenu.Button {
             this._quick_menu = null;
         }
         this._quick_mgr = null;
-        this._daemon_item = null;
+        this._gateway_item = null;
         this._icon = null;
         this._label = null;
         this._dot = null;

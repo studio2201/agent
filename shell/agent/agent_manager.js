@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Main GNOME Shell controller wiring panel button, popover, daemon, fallback, and settings.
+// Main GNOME Shell controller wiring panel button, popover, AgentStore, HTTP API, and settings.
 
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -7,34 +7,34 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import { trim_transcript, validate_base_url } from '../../core/agent/openai_format.js';
+import { trim_transcript } from '../../core/agent/openai_format.js';
 import { format_status_badge } from '../../core/agent/panel_style.js';
-import { DEFAULT_DAEMON_PORT, build_prompt_frame, parse_status_line, parse_tasks_response } from '../../core/agent/protocol.js';
+import { build_system_prompt } from '../../core/agent/protocol.js';
 import { ExtensionSettings } from '../../core/ui/settings/gsettings.js';
 import { AgentChatPopover } from '../ui/chat_popover.js';
 import { AgentPanelButton } from '../ui/panel_button.js';
-import { open_tui, open_wui } from './app_launcher.js';
-import { DaemonClient } from './daemon_client.js';
+import { AgentStore } from './agent_store.js';
+import { open_agent_dir, open_tui } from './app_launcher.js';
 import { OpenAIClient } from './openai_client.js';
 import { PopoverViews } from './popover_views.js';
 
 const KEYBINDING_NAME = 'toggle-shortcut';
 const STYLE_KEYS = ['popover-width', 'show-border', 'border-color-rgba', 'border-width', 'border-radius'];
-const NET_KEYS = ['daemon-port', 'fallback-enabled', 'fallback-base-url', 'fallback-model'];
+const NET_KEYS = ['api-base-url', 'api-model', 'api-key-env'];
 
 export class AgentManager {
     constructor(ext) {
         this._ext = ext;
         this._settings = new ExtensionSettings(ext.getSettings());
-        this._daemon = new DaemonClient(this._settings);
+        this._store = new AgentStore();
         this._openai = new OpenAIClient(this._settings);
         Object.assign(this, {
             _signals: [], _destroyed: false, _cancel: new Gio.Cancellable(), _req_cancel: null,
             _poll_id: 0, _focus_idle_id: 0, _status_seq: 0, _current_style: null, _current_theme: null,
-            _loading_theme: false, _scale_factor: 1, _history: [], _online: false,
-            _daemon_running: false, _last_port: DEFAULT_DAEMON_PORT, _active_tab: 'chat',
+            _loading_theme: false, _scale_factor: 1, _history: [], _state: null, _probe: null,
+            _gateway_running: false, _active_tab: 'chat',
             _mode: this._settings.default_prompt_mode(),
-            _status: { state: 'offline', level: 'observe', provider: '' },
+            _status: { state: 'offline', presence: 'ambient', model: '' },
         });
         this._init_theme(); this._init_ui(); this._bind_settings();
         Main.wm.addKeybinding(KEYBINDING_NAME, this._settings.ext, Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
@@ -79,25 +79,27 @@ export class AgentManager {
         const close_and = (fn) => () => { this._button?.get_popover_menu()?.close({ animate: false }); fn(); };
         const on_err = (err) => this._popover?.append_message('error', err);
         const shared = {
-            on_daemon_toggle: () => this._toggle_daemon(), on_open_tui: close_and(() => open_tui(on_err)),
-            on_open_wui: close_and(() => open_wui(this._last_port, on_err)),
+            on_gateway_toggle: () => this._toggle_gateway(),
+            on_open_tui: close_and(() => open_tui(on_err)),
+            on_open_swarm: close_and(() => open_tui(on_err, ['--swarm'])),
+            on_open_dir: close_and(() => open_agent_dir(on_err)),
             on_open_prefs: close_and(() => this._ext?.openPreferences()),
         };
         this._views = new PopoverViews({
-            on_action: (cmd) => (cmd === 'tasks' ? this._refresh_active() : this._run_daemon_cmd(cmd, 'tasks')),
-            on_assign: (goal) => this._run_daemon_cmd(`assign ${goal}`, 'tasks'),
-            on_save_soul: (text) => this._run_daemon_cmd(`soul set ${text}`, 'memory'),
-            on_save_ledger: (text) => this._run_daemon_cmd(`ledger set ${text}`, 'memory'),
-            on_refresh_memory: () => this._refresh_active(),
+            on_refresh_stack: () => this._refresh_status(),
+            on_add_cron: (line) => this._save_action(() => this._store.append_cron_async(line, this._cancel)),
+            on_save_soul: (text) => this._save_action(() => this._store.save_soul_async(text, this._cancel)),
+            on_save_memory: (text) => this._save_action(() => this._store.save_memory_async(text, this._cancel)),
+            on_refresh_memory: () => this._refresh_status(),
         });
         this._button = new AgentPanelButton({ ...shared, on_toggle_popover: () => this._toggle_popover() }, this._ext.path);
         const menu = this._button.get_popover_menu();
         this._popover = new AgentChatPopover(menu, this._settings, this._views, {
-            ...shared, on_refresh: () => this._refresh_active(), on_cancel: () => this._cancel_request(),
-            on_set_level: (lvl) => this._run_daemon_cmd(`level ${lvl}`, 'status'),
+            ...shared, on_refresh: () => this._refresh_status(), on_cancel: () => this._cancel_request(),
+            on_set_presence: (mode) => this._save_action(() => this._store.set_presence_async(mode, this._cancel)),
             on_set_mode: (m) => { this._mode = m; }, on_send: (text) => this._send_prompt(text),
             on_clear: () => { this._history = []; this._popover?.clear_transcript(); },
-            on_tab_change: (tab) => { this._active_tab = tab; this._refresh_active(); },
+            on_tab_change: (tab) => { this._active_tab = tab; this._refresh_status(); },
             on_copy_last: () => {
                 const t = this._popover?.get_last_assistant();
                 if (t) St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, t);
@@ -129,7 +131,7 @@ export class AgentManager {
         this._schedule_poll(is_open ? 15 : 60);
         if (!is_open) return;
         this._button?.close_quick_menu?.();
-        this._refresh_active();
+        this._refresh_status();
         this._focus_idle_id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
             this._focus_idle_id = 0; if (!this._destroyed) this._popover?.focus_entry(); return GLib.SOURCE_REMOVE;
         });
@@ -147,76 +149,61 @@ export class AgentManager {
         if (this._destroyed) return;
         const badge = format_status_badge({ ...status_obj, state });
         this._button?.set_status(state, `OODA Agent · ${badge}`);
-        this._button?.set_daemon_running(this._daemon_running);
-        this._popover?.set_status(state, badge, this._daemon_running);
-        this._popover?.set_level(this._online ? status_obj.level : '', this._online);
+        this._button?.set_gateway_running(this._gateway_running);
+        this._popover?.set_status(state, badge, this._gateway_running);
+        this._popover?.set_presence(status_obj.presence);
     }
     async _refresh_status() {
         if (this._destroyed || this._cancel.is_cancelled()) return;
         const seq = ++this._status_seq;
-        const [res, svc] = await Promise.all([
-            this._daemon.request_async('status', this._cancel),
-            this._daemon.service_action_async('status', this._cancel),
+        const [agent_state, probe] = await Promise.all([
+            this._store.read_state_async(this._cancel),
+            this._openai.probe_async(this._cancel),
         ]);
         if (this._destroyed || this._cancel.is_cancelled() || seq !== this._status_seq) return;
-        if (res.port > 0) this._last_port = res.port;
-        const parsed = parse_status_line(res.ok ? res.text : '');
-        this._online = Boolean(res.ok && parsed.ok);
-        this._daemon_running = Boolean(this._online || svc?.ok);
-        const fb = this._settings.fallback_enabled() && Boolean(validate_base_url(this._settings.fallback_base_url()));
-        const state = this._online ? 'online' : (fb ? 'fallback' : 'offline');
-        this._status = { ...parsed, state, model: this._settings.fallback_model() };
+        this._state = agent_state;
+        this._probe = probe;
+        this._gateway_running = Boolean(agent_state?.gateway?.ok);
+        const ready = this._gateway_running || Boolean(agent_state?.ocode_present || agent_state?.agent_present);
+        const state = probe?.ok ? 'online' : (ready ? 'ready' : 'offline');
+        const presence = agent_state?.soul?.presence || 'ambient';
+        this._status = { state, presence, model: this._settings.api_model() };
         this._apply_status_ui(this._req_cancel ? 'busy' : state, this._status);
+        this._views?.update_stack(agent_state, probe);
+        this._views?.update_memory(agent_state);
     }
-    async _refresh_active() {
+    async _save_action(fn) {
+        if (this._destroyed) return;
+        const res = await fn();
+        if (this._destroyed) return;
+        if (!res?.ok) this._popover?.append_message('error', res?.error || 'Failed to update agent file');
         await this._refresh_status();
-        if (this._destroyed) return;
-        if (this._active_tab === 'tasks') await this._refresh_tasks();
-        else if (this._active_tab === 'memory') await this._refresh_memory();
     }
-    async _refresh_tasks() {
-        const res = this._online ? await this._daemon.request_async('tasks', this._cancel) : { ok: false, text: '' };
-        if (!this._destroyed) this._views?.update_tasks(res.ok ? parse_tasks_response(res.text) : [], this._online);
-    }
-    async _refresh_memory() {
-        const cmds = this._online ? ['memory', 'models', 'soul', 'ledger'] : [];
-        const [gateway, ...res] = await Promise.all([
-            this._daemon.read_gateway_async(this._cancel), ...cmds.map((c) => this._daemon.request_async(c, this._cancel)),
-        ]);
-        if (this._destroyed) return;
-        this._views?.update_memory({
-            gateway, memory: res[0]?.ok ? res[0].text : '', models: res[1]?.ok ? res[1].text : '',
-            soul: res[2]?.ok ? res[2].text : undefined, ledger: res[3]?.ok ? res[3].text : undefined,
-        }, this._online);
-    }
-    async _run_daemon_cmd(cmd, after) {
-        if (this._destroyed) return;
-        const res = await this._daemon.request_async(cmd, this._cancel);
-        if (this._destroyed) return;
-        if (!res.ok) this._popover?.append_message('error', res.error || 'Daemon command failed');
-        if (after === 'tasks') await this._refresh_tasks();
-        else if (after === 'memory') await this._refresh_memory();
-        else await this._refresh_status();
+    async _toggle_gateway() {
+        await this._save_action(() => this._store.set_gateway_running_async(!this._gateway_running, this._cancel));
     }
     async _send_prompt(text) {
-        const frame = build_prompt_frame(this._mode, text);
-        if (!frame || this._destroyed) return;
+        const clean = String(text ?? '').trim();
+        if (!clean || this._destroyed) return;
         this._cancel_request();
         const req_cancel = new Gio.Cancellable(); this._req_cancel = req_cancel;
-        this._popover?.append_message('user', text); this._popover?.set_busy(true);
+        this._popover?.append_message('user', clean); this._popover?.set_busy(true);
         this._apply_status_ui('busy', this._status);
         try {
-            let reply = await this._daemon.request_async(frame, req_cancel);
-            if (!reply.ok && !req_cancel.is_cancelled() && this._settings.fallback_enabled()) {
-                reply = await this._openai.chat_async(text, this._history, req_cancel);
-            }
+            const sys_prompt = build_system_prompt(this._state?.soul, this._mode);
+            const reply = await this._openai.chat_async(clean, this._history, req_cancel, sys_prompt);
             if (this._destroyed || req_cancel.is_cancelled()) return;
             if (reply.ok && reply.text) {
                 this._popover?.append_message('assistant', reply.text);
                 this._history = trim_transcript(
-                    [...this._history, { role: 'user', content: text }, { role: 'assistant', content: reply.text }],
+                    [...this._history, { role: 'user', content: clean }, { role: 'assistant', content: reply.text }],
                 );
-            } else { this._popover?.append_message('error', reply.error || 'No response from agent'); }
+            } else {
+                const detail = reply.error || 'Chat endpoint unreachable';
+                this._popover?.append_message(
+                    'error', `${detail}. Configure an OpenAI-compatible API in Settings or click Open TUI.`,
+                );
+            }
         } finally {
             const is_current = this._req_cancel === req_cancel;
             if (is_current) {
@@ -230,13 +217,6 @@ export class AgentManager {
         this._req_cancel.cancel(); this._req_cancel = null;
         this._popover?.set_busy(false); this._apply_status_ui(this._status.state, this._status);
     }
-    async _toggle_daemon() {
-        if (this._destroyed) return;
-        const act = this._daemon_running ? 'stop' : 'start';
-        const res = await this._daemon.service_action_async(act, this._cancel);
-        if (!this._destroyed && !res.ok && res.error) this._popover?.append_message('error', `Daemon ${act}: ${res.error}`);
-        if (!this._destroyed) await this._refresh_status();
-    }
     destroy() {
         if (this._destroyed) return;
         this._destroyed = true;
@@ -248,7 +228,7 @@ export class AgentManager {
         for (const [obj, id] of this._signals) { try { obj.disconnect(id); } catch (_e) { /* finalized */ } }
         this._signals.length = 0;
         this._views?.destroy(); this._popover?.destroy(); this._button?.destroy_button();
-        this._daemon?.destroy(); this._openai?.destroy(); this._settings?.destroy();
-        this._popover = this._views = this._button = this._daemon = this._openai = this._settings = this._ext = null;
+        this._store?.destroy(); this._openai?.destroy(); this._settings?.destroy();
+        this._popover = this._views = this._button = this._store = this._openai = this._settings = this._ext = null;
     }
 }
