@@ -3,6 +3,7 @@
 
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
+import GioUnix from 'gi://GioUnix';
 
 const TERMINAL_CANDIDATES = Object.freeze([
     {
@@ -75,7 +76,7 @@ function resolve_terminal() {
             const found = GLib.find_program_in_path(bin);
             if (found) return { exec: found, cand };
         }
-        const desktop = Gio.DesktopAppInfo.new(cand.desktop);
+        const desktop = GioUnix.DesktopAppInfo.new(cand.desktop);
         if (desktop) {
             const exec = desktop.get_executable();
             if (exec) return { exec, cand };

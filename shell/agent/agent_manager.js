@@ -23,18 +23,16 @@ export class AgentManager {
         this._settings = new ExtensionSettings(ext.getSettings());
         this._wm_overrides = new WmOverrides(this._settings);
         Object.assign(this, {
-            _signals: [], _win_signals: [], _watch_signals: [], _destroyed: false,
+            _signals: [], _win_signals: [], _watch_signals: [], _map_sigs: [], _destroyed: false,
             _keybinding_added: false, _agent_win: null, _pending_match_ids: null,
-            _pending_timeout_id: 0, _settle_id: 0, _first_frame_sig: null,
+            _pending_timeout_id: 0, _settle_id: 0,
         });
-
         this._button = new AgentPanelButton(
             { on_toggle_agent: () => this._toggle_agent(), on_open_prefs: () => this._ext?.openPreferences() },
             this._ext.path,
         );
         Main.panel.addToStatusArea(this._ext.uuid, this._button, this._settings.panel_order(), 'left');
         this._button.set_window_visible(false);
-
         this._register_shortcut();
         this._signals.push([
             global.display, global.display.connect('window-created', (_d, win) => this._on_window_created(win)),
@@ -42,14 +40,13 @@ export class AgentManager {
         this._settings.watch_keys(['panel-order'], () => this._reanchor_button(), this._signals);
         this._settings.watch_keys(['toggle-shortcut'], () => this._on_shortcut_changed(), this._signals);
         this._settings.watch_keys(['window-width-pct', 'window-height-pct'], () => {
-            if (this._agent_win && !this._agent_win.minimized) this._center_window(this._agent_win);
+            if (this._agent_win?.mapped && !this._agent_win.minimized) this._center_window(this._agent_win);
         }, this._signals);
         this._settings.watch_keys(['always-on-top'], () => this._sync_above(), this._signals);
     }
 
     _reanchor_button() {
-        const c = this._button?.container;
-        const box = Main.panel?._leftBox;
+        const c = this._button?.container, box = Main.panel?._leftBox;
         if (!c || !box || c.get_parent() !== box) return;
         box.set_child_at_index(c, Math.min(this._settings.panel_order(), Math.max(0, box.get_n_children() - 1)));
     }
@@ -84,10 +81,12 @@ export class AgentManager {
             }
             if (Main.overview.visible) Main.overview.hide();
             win.unminimize();
-            win.stick();
-            this._sync_above();
-            this._center_window(win);
-            win.activate(global.get_current_time());
+            if (win.mapped) {
+                win.stick();
+                this._sync_above();
+                this._center_window(win);
+                win.activate(global.get_current_time());
+            }
             this._button?.set_window_visible(true);
             return;
         }
@@ -109,7 +108,7 @@ export class AgentManager {
         if (this._destroyed || !this._pending_match_ids || !win) return;
         if (win.get_window_type() !== Meta.WindowType.NORMAL || this._try_claim(win)) return;
         const on_meta = () => { if (!this._destroyed && this._pending_match_ids) this._try_claim(win); };
-        for (const sig of ['notify::wm-class', 'notify::gtk-application-id']) {
+        for (const sig of ['notify::wm-class', 'notify::gtk-application-id', 'notify::title']) {
             this._watch_signals.push([win, win.connect(sig, on_meta)]);
         }
         for (const sig of ['unmanaging', 'unmanaged']) {
@@ -122,18 +121,16 @@ export class AgentManager {
         for (const pair of this._watch_signals) {
             if (!target || pair[0] === target) {
                 try { pair[0].disconnect(pair[1]); } catch (_e) { /* finalized */ }
-            } else {
-                keep.push(pair);
-            }
+            } else keep.push(pair);
         }
         this._watch_signals = keep;
     }
 
     _try_claim(win) {
         if (!this._pending_match_ids) return false;
-        if (!is_matching_terminal(win.get_wm_class(), win.get_gtk_application_id(), this._pending_match_ids)) {
-            return false;
-        }
+        const matched = win.get_title() === 'OODA Agent' ||
+            is_matching_terminal(win.get_wm_class(), win.get_gtk_application_id(), this._pending_match_ids);
+        if (!matched) return false;
         this._claim_window(win);
         return true;
     }
@@ -142,28 +139,31 @@ export class AgentManager {
         this._clear_pending();
         this._release_window();
         this._agent_win = win;
-        win.stick();
-        this._sync_above();
-        this._button?.set_window_visible(!win.minimized);
         this._win_signals.push(
             [win, win.connect('notify::minimized', () => this._button?.set_window_visible(!win.minimized))],
             [win, win.connect('unmanaging', () => this._release_window())],
             [win, win.connect('unmanaged', () => this._release_window())],
         );
         const finish_place = () => {
-            if (this._destroyed || this._agent_win !== win) return;
+            if (this._destroyed || this._agent_win !== win || !win.mapped) return;
+            this._clear_map_sigs();
+            win.stick();
+            this._sync_above();
             this._center_window(win);
             win.activate(global.get_current_time());
+            this._button?.set_window_visible(!win.minimized);
             this._schedule_settle(win);
         };
-        const actor = win.get_compositor_private();
-        if (win.mapped || !actor) {
+        if (win.mapped) {
             finish_place();
-        } else {
-            this._first_frame_sig = [actor, actor.connect('first-frame', () => {
-                this._clear_first_frame();
-                finish_place();
-            })];
+            return;
+        }
+        this._map_sigs.push([win, win.connect('shown', finish_place)]);
+        if (global.window_manager) {
+            const id = global.window_manager.connect('map', (_wm, a) => {
+                if (a?.get_meta_window?.() === win) finish_place();
+            });
+            this._map_sigs.push([global.window_manager, id]);
         }
     }
 
@@ -171,7 +171,9 @@ export class AgentManager {
         if (this._settle_id) GLib.Source.remove(this._settle_id);
         this._settle_id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_DELAY_MS, () => {
             this._settle_id = 0;
-            if (!this._destroyed && this._agent_win === win && !win.minimized) {
+            if (!this._destroyed && this._agent_win === win && win.mapped && !win.minimized) {
+                win.stick();
+                this._sync_above();
                 this._center_window(win);
                 win.activate(global.get_current_time());
             }
@@ -183,18 +185,20 @@ export class AgentManager {
     _center_window(win) {
         if (!win) return;
         const mon = global.display.get_current_monitor();
-        const work_area = Main.layoutManager.getWorkAreaForMonitor(mon >= 0 ? mon : Main.layoutManager.primaryIndex);
+        const safe_mon = mon >= 0 ? mon : Main.layoutManager.primaryIndex;
+        const work_area = Main.layoutManager.getWorkAreaForMonitor(safe_mon);
         if (!work_area) return;
         const rect = compute_centered_rect(
             work_area, this._settings.window_width_pct(), this._settings.window_height_pct(),
         );
+        if (win.get_monitor() !== safe_mon) win.move_to_monitor(safe_mon);
         if (win.is_maximized?.()) win.unmaximize();
         win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
     }
 
     _sync_above() {
         const win = this._agent_win;
-        if (!win) return;
+        if (!win || !win.mapped) return;
         if (this._settings.always_on_top()) win.make_above();
         else win.unmake_above();
     }
@@ -208,14 +212,15 @@ export class AgentManager {
         this._drop_watchers(null);
     }
 
-    _clear_first_frame() {
-        if (!this._first_frame_sig) return;
-        try { this._first_frame_sig[0].disconnect(this._first_frame_sig[1]); } catch (_e) { /* destroyed */ }
-        this._first_frame_sig = null;
+    _clear_map_sigs() {
+        for (const [obj, id] of this._map_sigs) {
+            try { obj.disconnect(id); } catch (_e) { /* destroyed */ }
+        }
+        this._map_sigs.length = 0;
     }
 
     _release_window() {
-        this._clear_first_frame();
+        this._clear_map_sigs();
         if (this._settle_id) { GLib.Source.remove(this._settle_id); this._settle_id = 0; }
         for (const [obj, id] of this._win_signals) {
             try { obj.disconnect(id); } catch (_e) { /* finalized */ }
