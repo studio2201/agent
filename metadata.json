@@ -1,6 +1,6 @@
 {
     "name": "Studio 2201: Agent (OODA Agent)",
-    "description": "Zero-subprocess, Wayland-native top-left GNOME Shell panel for ooda-agent 0.5.0 and ooda-ocode 0.3.3, with 0600 file sync, SOUL.md presence switching, stack & memory views, live TUI/Swarm launch, and OpenAI-compatible chat.",
+    "description": "Zero-subprocess, Wayland-native Super+Space launcher that opens ooda-ocode in agent mode inside a centered, floating, always-on-top terminal window with zero top-bar footprint.",
     "uuid": "agent@studio2201.github.io",
     "url": "https://github.com/studio2201/agent",
     "settings-schema": "org.gnome.shell.extensions.agent",

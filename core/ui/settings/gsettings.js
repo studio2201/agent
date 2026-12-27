@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Typed wrapper (ExtensionSettings) around Agent GSettings schema keys and defaults.
 
-import { PROMPT_MODES } from '../../agent/protocol.js';
-import { is_safe_env_name } from '../../agent/openai_format.js';
+import { DEFAULT_HEIGHT_PCT, DEFAULT_WIDTH_PCT } from '../../agent/window_layout.js';
 
-const DEFAULT_API_URL = 'http://127.0.0.1:11434/v1';
-const DEFAULT_API_MODEL = 'ore-nano';
-const DEFAULT_BORDER_COLOR = 'rgba(255, 0, 0, 1)';
-const DEFAULT_SHORTCUT = Object.freeze(['<Super>a']);
+const DEFAULT_SHORTCUT = Object.freeze(['<Super>space']);
+const DEFAULT_EXTRA_ARGS = '--agent';
+const DEFAULT_WM_OVERRIDES = '{}';
 
-const BOOL_KEYS = Object.freeze([
-    'show-label',
-    'show-border',
-]);
+const BOOL_KEYS = Object.freeze(['always-on-top']);
 
 export const UINT_BOUNDS = Object.freeze({
-    'panel-order': Object.freeze([0, 10, 0]),
-    'popover-width': Object.freeze([360, 720, 460]),
-    'border-width': Object.freeze([1, 8, 2]),
-    'border-radius': Object.freeze([0, 24, 12]),
+    'window-width-pct': Object.freeze([40, 95, DEFAULT_WIDTH_PCT]),
+    'window-height-pct': Object.freeze([40, 95, DEFAULT_HEIGHT_PCT]),
 });
 
 export class ExtensionSettings {
@@ -95,65 +88,24 @@ export class ExtensionSettings {
         this.ext.set_strv('toggle-shortcut', next);
     }
 
-    api_base_url() { return this._get_str('api-base-url', DEFAULT_API_URL); }
-    set_api_base_url(v) {
-        const next = String(v ?? '').trim() || DEFAULT_API_URL;
-        this._set_str('api-base-url', next);
+    agent_extra_args() { return this._get_str('agent-extra-args', DEFAULT_EXTRA_ARGS); }
+    set_agent_extra_args(v) {
+        const next = String(v ?? '').trim() || DEFAULT_EXTRA_ARGS;
+        this._set_str('agent-extra-args', next);
     }
 
-    api_model() { return this._get_str('api-model', DEFAULT_API_MODEL); }
-    set_api_model(v) {
-        const next = String(v ?? '').trim() || DEFAULT_API_MODEL;
-        this._set_str('api-model', next);
-    }
-
-    api_key_env() {
-        if (!this._cache.has('api-key-env')) {
-            const raw = String(this.ext.get_string('api-key-env') ?? '').trim();
-            this._cache.set('api-key-env', is_safe_env_name(raw) ? raw : '');
-        }
-        return this._cache.get('api-key-env');
-    }
-
-    set_api_key_env(v) {
-        const raw = String(v ?? '').trim();
-        const next = is_safe_env_name(raw) ? raw : '';
-        this._set_str('api-key-env', next);
-    }
-
-    default_prompt_mode() {
-        if (!this._cache.has('default-prompt-mode')) {
-            const raw = String(this.ext.get_string('default-prompt-mode') ?? '').trim().toLowerCase();
-            this._cache.set('default-prompt-mode', PROMPT_MODES.includes(raw) ? raw : 'ask');
-        }
-        return this._cache.get('default-prompt-mode');
-    }
-
-    set_default_prompt_mode(v) {
-        const raw = String(v ?? '').trim().toLowerCase();
-        const next = PROMPT_MODES.includes(raw) ? raw : 'ask';
-        this._set_str('default-prompt-mode', next);
-    }
-
-    border_color_rgba() { return this._get_str('border-color-rgba', DEFAULT_BORDER_COLOR); }
-    set_border_color_rgba(v) {
-        const next = String(v ?? '').trim() || DEFAULT_BORDER_COLOR;
-        this._set_str('border-color-rgba', next);
+    wm_overrides() { return this._get_str('wm-overrides', DEFAULT_WM_OVERRIDES); }
+    set_wm_overrides(v) {
+        const next = String(v ?? '').trim() || DEFAULT_WM_OVERRIDES;
+        this._set_str('wm-overrides', next);
     }
 
     reset_defaults() {
-        this.set_panel_order(0);
-        this.set_show_label(true);
         this.set_toggle_shortcut(DEFAULT_SHORTCUT);
-        this.set_api_base_url(DEFAULT_API_URL);
-        this.set_api_model(DEFAULT_API_MODEL);
-        this.set_api_key_env('');
-        this.set_default_prompt_mode('ask');
-        this.set_popover_width(460);
-        this.set_show_border(true);
-        this.set_border_color_rgba(DEFAULT_BORDER_COLOR);
-        this.set_border_width(2);
-        this.set_border_radius(12);
+        this.set_window_width_pct(DEFAULT_WIDTH_PCT);
+        this.set_window_height_pct(DEFAULT_HEIGHT_PCT);
+        this.set_always_on_top(true);
+        this.set_agent_extra_args(DEFAULT_EXTRA_ARGS);
     }
 
     watch_keys(keys, cb, signals = null) {

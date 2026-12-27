@@ -161,7 +161,7 @@ function verify_prefs_process_boundary(js_files) {
             if (!visited.has(resolved)) queue.push(resolved);
         }
     }
-    assert(visited.size >= 6, `Expected prefs import chain >= 6 files, got ${visited.size}`);
+    assert(visited.size >= 5, `Expected prefs import chain >= 5 files, got ${visited.size}`);
 }
 
 function verify_schema_and_metadata() {
@@ -176,16 +176,11 @@ function verify_schema_and_metadata() {
     ]);
     const xml = read_text(schema_path);
     const req_keys = [
-        'panel-order', 'show-label', 'toggle-shortcut', 'api-base-url', 'api-model',
-        'api-key-env', 'default-prompt-mode', 'popover-width', 'show-border',
-        'border-color-rgba', 'border-width', 'border-radius',
+        'toggle-shortcut', 'window-width-pct', 'window-height-pct',
+        'always-on-top', 'agent-extra-args', 'wm-overrides',
     ];
     for (const k of req_keys) assert(xml.includes(`name="${k}"`), `Schema missing key ${k}`);
-    const req_ranges = [
-        '<range min="0" max="10"/>', '<range min="360" max="720"/>',
-        '<range min="1" max="8"/>', '<range min="0" max="24"/>',
-    ];
-    for (const r of req_ranges) assert(xml.includes(r), `Schema missing ${r}`);
+    assert(xml.includes('<range min="40" max="95"/>'), 'Schema missing <range min="40" max="95"/>');
 
     const about_src = read_text(GLib.build_filenamev([REPO_ROOT, 'shell', 'ui', 'settings', 'about_page.js']));
     assert(about_src.includes('1.0.0') && about_src.includes('GPL-3.0-or-later'), 'about version/license');
@@ -193,7 +188,7 @@ function verify_schema_and_metadata() {
     assert(about_src.includes('https://studio2201.github.io/agent/'), 'about website');
     assert(about_src.includes('https://ubermetroid.github.io/tuition-not-coffee'), 'about tuition link');
 
-    for (const rel of ['agent_page.js', 'appearance_page.js', 'about_page.js']) {
+    for (const rel of ['agent_page.js', 'about_page.js']) {
         const src = read_text(GLib.build_filenamev([REPO_ROOT, 'shell', 'ui', 'settings', rel]));
         assert(!/new Gtk\.Label\(\{[^}]*&amp;/s.test(src), `No raw &amp; in Gtk.Label of ${rel}`);
     }

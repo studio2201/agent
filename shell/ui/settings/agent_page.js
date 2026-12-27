@@ -1,93 +1,82 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Libadwaita Agent preferences tab for top-bar placement and OpenAI-compatible chat API.
+// Libadwaita Agent preferences tab for floating window geometry, shortcut, and launch args.
 
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
-import { PROMPT_MODES } from '../../../core/agent/protocol.js';
-import { make_combo_row, make_spin_row, make_switch_row } from './rows.js';
+import { make_spin_row, make_switch_row } from './rows.js';
 
-const PROMPT_LABELS = Object.freeze(['Ask', 'Code', 'Advisor']);
 const AGENT_KEYS = Object.freeze([
-    'panel-order', 'show-label', 'default-prompt-mode',
-    'api-base-url', 'api-model', 'api-key-env',
+    'toggle-shortcut', 'window-width-pct', 'window-height-pct', 'always-on-top', 'agent-extra-args',
 ]);
 
-function make_entry_row(title, value, tooltip, state, on_change) {
+function make_entry_row(title, value, tooltip, state, on_apply) {
     const row = new Adw.EntryRow({ title, text: String(value || ''), show_apply_button: true });
     if (tooltip) row.set_tooltip_text(tooltip);
     row.connect('apply', () => {
-        if (!state.syncing) on_change(row.get_text());
+        if (!state.syncing) on_apply(row.get_text());
     });
     return row;
 }
 
-function build_top_bar_group(settings, state) {
+function build_window_group(settings, state) {
     const group = new Adw.PreferencesGroup({
-        title: 'Top Bar',
-        description: 'Placement, label visibility, and default prompt mode in the top bar',
+        title: 'Floating Window',
+        description: 'Centered dimensions and stacking behavior for the OODA Agent terminal window',
     });
-    const [order_row, order_spin] = make_spin_row(
-        'Top-Left Order Index (0–10)',
-        'Position in the left top-bar box (0 = far left before Activities)',
-        settings.panel_order(), 0, 10, 1,
-        (v) => { if (!state.syncing) settings.set_panel_order(v); },
+    const [w_row, w_spin] = make_spin_row(
+        'Window Width (%)',
+        'Percentage of active monitor work area width (40–95%)',
+        settings.window_width_pct(), 40, 95, 1,
+        (v) => { if (!state.syncing) settings.set_window_width_pct(v); },
     );
-    const [label_row, label_sw] = make_switch_row(
-        'Show "OODA" Label',
-        'Display the compact OODA label beside the top-bar icon',
-        settings.show_label(),
-        (v) => { if (!state.syncing) settings.set_show_label(v); },
+    const [h_row, h_spin] = make_spin_row(
+        'Window Height (%)',
+        'Percentage of active monitor work area height (40–95%)',
+        settings.window_height_pct(), 40, 95, 1,
+        (v) => { if (!state.syncing) settings.set_window_height_pct(v); },
     );
-    const mode_idx = Math.max(0, PROMPT_MODES.indexOf(settings.default_prompt_mode()));
-    const [mode_row, mode_combo] = make_combo_row(
-        'Default Prompt Mode',
-        'Initial system prompt mode selected when opening the chat popover',
-        PROMPT_LABELS, mode_idx,
-        (idx) => {
-            if (!state.syncing && idx >= 0 && idx < PROMPT_MODES.length) {
-                settings.set_default_prompt_mode(PROMPT_MODES[idx]);
-            }
-        },
+    const [top_row, top_sw] = make_switch_row(
+        'Always on Top',
+        'Keep the OODA Agent window above other normal windows while open',
+        settings.always_on_top(),
+        (v) => { if (!state.syncing) settings.set_always_on_top(v); },
     );
-    for (const row of [order_row, label_row, mode_row]) group.add(row);
-    return { group, order_spin, label_sw, mode_combo };
+    for (const row of [w_row, h_row, top_row]) group.add(row);
+    return { group, w_spin, h_spin, top_sw };
 }
 
-function build_api_group(settings, state) {
+function build_launch_group(settings, state) {
     const group = new Adw.PreferencesGroup({
-        title: 'Chat API (OpenAI-Compatible)',
-        description: 'Endpoint used for popover chat and /v1/models probing (raw secrets are never stored)',
+        title: 'Activation &amp; Launch',
+        description: 'Global hotkey and arguments passed directly to ooda-ocode',
     });
-    const url_entry = make_entry_row(
-        'Base URL',
-        settings.api_base_url(),
-        'Loopback HTTP or HTTPS /v1 endpoint base URL',
+    const shortcut_entry = make_entry_row(
+        'Toggle Shortcut',
+        settings.toggle_shortcut()[0] || '<Super>space',
+        'GTK accelerator string (default: <Super>space; conflicting stock bindings are suppressed while active)',
         state,
-        (v) => settings.set_api_base_url(v),
+        (val) => {
+            const clean = String(val || '').trim();
+            if (clean) settings.set_toggle_shortcut([clean]);
+        },
     );
-    const model_entry = make_entry_row(
-        'Model',
-        settings.api_model(),
-        'Model identifier sent in /v1/chat/completions requests',
+    const args_entry = make_entry_row(
+        'ooda-ocode Arguments',
+        settings.agent_extra_args(),
+        'Whitespace-separated flags passed to ooda-ocode (default: --agent)',
         state,
-        (v) => settings.set_api_model(v),
+        (val) => settings.set_agent_extra_args(val),
     );
-    const key_env_entry = make_entry_row(
-        'API Key Env Variable (env name only — raw secrets are never stored)',
-        settings.api_key_env(),
-        'Environment variable name holding a bearer token; raw secrets are never stored in GSettings',
-        state,
-        (v) => settings.set_api_key_env(v),
-    );
-    for (const row of [url_entry, model_entry, key_env_entry]) group.add(row);
-    return { group, url_entry, model_entry, key_env_entry };
+    group.add(shortcut_entry);
+    group.add(args_entry);
+    return { group, shortcut_entry, args_entry };
 }
 
 function build_reset_group(settings) {
     const group = new Adw.PreferencesGroup();
     const row = new Adw.ActionRow({
         title: 'Reset to Defaults',
-        subtitle: 'Restore default top-bar, API endpoint, and appearance settings',
+        subtitle: 'Restore default floating window dimensions, Super+Space shortcut, and --agent flag',
     });
     const btn = new Gtk.Button({
         label: 'Reset Defaults',
@@ -105,19 +94,18 @@ function sync_agent_widgets(settings, widgets, state) {
     if (state.syncing) return;
     state.syncing = true;
     try {
-        const { order_spin, label_sw, mode_combo, url_entry, model_entry, key_env_entry } = widgets;
-        if (order_spin.get_value_as_int() !== settings.panel_order()) {
-            order_spin.set_value(settings.panel_order());
+        const { w_spin, h_spin, top_sw, shortcut_entry, args_entry } = widgets;
+        if (w_spin.get_value_as_int() !== settings.window_width_pct()) {
+            w_spin.set_value(settings.window_width_pct());
         }
-        if (label_sw.active !== settings.show_label()) label_sw.active = settings.show_label();
-        const mode_idx = Math.max(0, PROMPT_MODES.indexOf(settings.default_prompt_mode()));
-        if (mode_combo.selected !== mode_idx) mode_combo.selected = mode_idx;
-        const url = settings.api_base_url();
-        if (!url_entry.has_focus && url_entry.get_text() !== url) url_entry.set_text(url);
-        const model = settings.api_model();
-        if (!model_entry.has_focus && model_entry.get_text() !== model) model_entry.set_text(model);
-        const env_name = settings.api_key_env();
-        if (!key_env_entry.has_focus && key_env_entry.get_text() !== env_name) key_env_entry.set_text(env_name);
+        if (h_spin.get_value_as_int() !== settings.window_height_pct()) {
+            h_spin.set_value(settings.window_height_pct());
+        }
+        if (top_sw.active !== settings.always_on_top()) top_sw.active = settings.always_on_top();
+        const accel = settings.toggle_shortcut()[0] || '<Super>space';
+        if (!shortcut_entry.has_focus && shortcut_entry.get_text() !== accel) shortcut_entry.set_text(accel);
+        const args = settings.agent_extra_args();
+        if (!args_entry.has_focus && args_entry.get_text() !== args) args_entry.set_text(args);
     } finally {
         state.syncing = false;
     }
@@ -129,19 +117,18 @@ export function build_agent_page(settings, signals = null) {
         icon_name: 'utilities-terminal-symbolic',
     });
     const state = { syncing: false };
-    const top_bar = build_top_bar_group(settings, state);
-    const api = build_api_group(settings, state);
-    page.add(top_bar.group);
-    page.add(api.group);
+    const win_group = build_window_group(settings, state);
+    const launch_group = build_launch_group(settings, state);
+    page.add(win_group.group);
+    page.add(launch_group.group);
     page.add(build_reset_group(settings));
 
     const widgets = {
-        order_spin: top_bar.order_spin,
-        label_sw: top_bar.label_sw,
-        mode_combo: top_bar.mode_combo,
-        url_entry: api.url_entry,
-        model_entry: api.model_entry,
-        key_env_entry: api.key_env_entry,
+        w_spin: win_group.w_spin,
+        h_spin: win_group.h_spin,
+        top_sw: win_group.top_sw,
+        shortcut_entry: launch_group.shortcut_entry,
+        args_entry: launch_group.args_entry,
     };
     settings.watch_keys(
         AGENT_KEYS,

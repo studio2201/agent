@@ -76,9 +76,9 @@ export function build_about_page(version_name = 'v1.0.0') {
     });
 
     const header_group = new Adw.PreferencesGroup({
-        title: 'Agent — Wayland-Native OODA Panel for GNOME 51',
-        description: 'Zero-subprocess top-left GNOME Shell panel for ooda-agent 0.5.0 and ooda-ocode 0.3.3 ' +
-            'with 0600 file sync, presence switching, stack &amp; memory views, and OpenAI-compatible chat.',
+        title: 'Agent — Centered Floating ooda-ocode Launcher for GNOME 51',
+        description: 'Zero-subprocess Wayland launcher that toggles a centered floating ooda-ocode --agent ' +
+            'window with Super+Space and zero top-bar footprint.',
     });
 
     const ver_row = new Adw.ActionRow({
