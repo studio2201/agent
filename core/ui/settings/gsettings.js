@@ -101,6 +101,15 @@ export class ExtensionSettings {
         this._set_str('wm-overrides', next);
     }
 
+    left_click_action() { return this._get_str('left-click-action', 'toggle-agent'); }
+    set_left_click_action(v) { this._set_str('left-click-action', String(v || 'toggle-agent')); }
+
+    right_click_action() { return this._get_str('right-click-action', 'open-menu'); }
+    set_right_click_action(v) { this._set_str('right-click-action', String(v || 'open-menu')); }
+
+    middle_click_action() { return this._get_str('middle-click-action', 'new-window'); }
+    set_middle_click_action(v) { this._set_str('middle-click-action', String(v || 'new-window')); }
+
     reset_defaults() {
         this.set_panel_order(0);
         this.set_toggle_shortcut(DEFAULT_SHORTCUT);
@@ -108,6 +117,9 @@ export class ExtensionSettings {
         this.set_window_height_pct(DEFAULT_HEIGHT_PCT);
         this.set_always_on_top(true);
         this.set_agent_extra_args(DEFAULT_EXTRA_ARGS);
+        this.set_left_click_action('toggle-agent');
+        this.set_right_click_action('open-menu');
+        this.set_middle_click_action('new-window');
     }
 
     watch_keys(keys, cb, signals = null) {

@@ -39,5 +39,20 @@
       <summary>Snapshot of suppressed stock window-manager accelerators</summary>
       <description>JSON map storing original stock bindings stripped while toggle-shortcut is active.</description>
     </key>
+    <key name="left-click-action" type="s">
+      <default>'toggle-agent'</default>
+      <summary>Top-bar icon left-click action</summary>
+      <description>Action on primary click: 'toggle-agent', 'new-window', 'open-menu', 'open-settings', or 'none'.</description>
+    </key>
+    <key name="right-click-action" type="s">
+      <default>'open-menu'</default>
+      <summary>Top-bar icon right-click action</summary>
+      <description>Action on secondary click: 'toggle-agent', 'new-window', 'open-menu', 'open-settings', or 'none'.</description>
+    </key>
+    <key name="middle-click-action" type="s">
+      <default>'new-window'</default>
+      <summary>Top-bar icon middle-click action</summary>
+      <description>Action on middle click: 'toggle-agent', 'new-window', 'open-menu', 'open-settings', or 'none'.</description>
+    </key>
   </schema>
 </schemalist>

@@ -44,9 +44,36 @@ function file_exists(path) {
     return Boolean(path && Gio.File.new_for_path(path).query_exists(null));
 }
 
+function append_colon_paths(cur, extras) {
+    const parts = String(cur || '').split(':').filter(Boolean);
+    for (const p of extras) {
+        if (p && !parts.includes(p)) parts.push(p);
+    }
+    return parts.join(':');
+}
+
 function get_launch_context() {
     if (typeof global !== 'undefined' && typeof global.create_app_launch_context === 'function') {
-        return global.create_app_launch_context(0, -1);
+        const ctx = global.create_app_launch_context(0, -1);
+        if (ctx?.setenv) {
+            const home = GLib.get_home_dir();
+            const runtime = GLib.get_user_runtime_dir?.() || '';
+            const cur_path = GLib.getenv('PATH') || '/usr/local/bin:/usr/bin:/bin';
+            const cur_ro = GLib.getenv('OODA_FS_READDIR') || `${home}/.openooda:/etc:/usr`;
+            const cur_rw = GLib.getenv('OODA_FS_WRITEDIR') || `${home}/.openooda`;
+            ctx.setenv('PATH', append_colon_paths(cur_path, [
+                `${home}/.minimax-code/bin`, `${home}/.openooda/bin`, `${home}/.local/bin`,
+            ]));
+            ctx.setenv('OODA_FS_READDIR', append_colon_paths(cur_ro, [
+                `${home}/.openooda`, `${home}/.minimax-code`, `${home}/.minimax`,
+                `${home}/.config/ooda-ocode`, `${home}/.local`, `${home}/Projects`, '/etc', '/usr', '/tmp',
+            ]));
+            ctx.setenv('OODA_FS_WRITEDIR', append_colon_paths(cur_rw, [
+                `${home}/.openooda`, `${home}/.minimax`, `${home}/.config/ooda-ocode`,
+                `${home}/Projects`, '/tmp', runtime,
+            ]));
+        }
+        return ctx;
     }
     return null;
 }

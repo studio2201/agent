@@ -23,3 +23,12 @@ export function make_spin_row(title, subtitle, value, min, max, step, on_change)
     row.activatable_widget = spin;
     return [row, spin];
 }
+
+export function make_combo_row(title, subtitle, labels, selected_idx, on_change) {
+    const row = new Adw.ComboRow({
+        title, subtitle, model: Gtk.StringList.new(labels),
+        selected: Math.max(0, Math.min(labels.length - 1, selected_idx)),
+    });
+    row.connect('notify::selected', () => on_change(row.selected));
+    return row;
+}

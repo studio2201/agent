@@ -27,10 +27,12 @@ export class AgentManager {
             _keybinding_added: false, _agent_win: null, _pending_match_ids: null,
             _pending_timeout_id: 0, _settle_id: 0,
         });
-        this._button = new AgentPanelButton(
-            { on_toggle_agent: () => this._toggle_agent(), on_open_prefs: () => this._ext?.openPreferences() },
-            this._ext.path,
-        );
+        this._button = new AgentPanelButton({
+            on_toggle_agent: () => this._toggle_agent(), on_new_window: () => this._launch_new_window(),
+            on_open_prefs: () => this._ext?.openPreferences(),
+            get_click_action: (slot) => (slot === 'left' ? this._settings.left_click_action()
+                : (slot === 'right' ? this._settings.right_click_action() : this._settings.middle_click_action())),
+        }, this._ext.path);
         Main.panel.addToStatusArea(this._ext.uuid, this._button, this._settings.panel_order(), 'right');
         this._button.set_window_visible(false);
         this._register_shortcut();
@@ -68,6 +70,13 @@ export class AgentManager {
         if (this._destroyed) return;
         this._wm_overrides.restore();
         this._register_shortcut();
+    }
+
+    _launch_new_window() {
+        if (this._destroyed) return;
+        if (Main.overview.visible) Main.overview.hide();
+        launch_agent_terminal(parse_extra_args(this._settings.agent_extra_args()),
+            (err) => console.error(`[agent] New window failed: ${err}`));
     }
 
     _toggle_agent() {
@@ -212,21 +221,15 @@ export class AgentManager {
     }
 
     _clear_map_sigs() {
-        for (const [obj, id] of this._map_sigs) {
-            try { obj.disconnect(id); } catch (_e) { /* destroyed */ }
-        }
+        for (const [obj, id] of this._map_sigs) { try { obj.disconnect(id); } catch (_e) { /* destroyed */ } }
         this._map_sigs.length = 0;
     }
 
     _release_window() {
         this._clear_map_sigs();
         if (this._settle_id) { GLib.Source.remove(this._settle_id); this._settle_id = 0; }
-        for (const [obj, id] of this._win_signals) {
-            try { obj.disconnect(id); } catch (_e) { /* finalized */ }
-        }
-        this._win_signals.length = 0;
-        this._agent_win = null;
-        this._button?.set_window_visible(false);
+        for (const [obj, id] of this._win_signals) { try { obj.disconnect(id); } catch (_e) { /* finalized */ } }
+        this._win_signals.length = 0; this._agent_win = null; this._button?.set_window_visible(false);
     }
 
     destroy() {

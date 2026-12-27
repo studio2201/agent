@@ -14,6 +14,7 @@ class AgentPanelButton extends PanelMenu.Button {
     _init(callbacks = {}, ext_path = '') {
         super._init(0.0, 'OODA Agent', false);
         this._clickGesture?.set_enabled(false);
+        if (this._clickGesture?.get_actor?.() === this) this.remove_action(this._clickGesture);
         this._callbacks = callbacks ?? {};
         this._destroyed = false;
         this._evt_id = 0;
@@ -57,6 +58,9 @@ class AgentPanelButton extends PanelMenu.Button {
         this._toggle_item = this._add_quick_item('Open OODA Agent', () => {
             this._callbacks?.on_toggle_agent?.();
         });
+        this._add_quick_item('New Agent Window', () => {
+            this._callbacks?.on_new_window?.();
+        });
         this._quick_menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._add_quick_item('Agent Settings…', () => this._callbacks?.on_open_prefs?.());
     }
@@ -71,26 +75,38 @@ class AgentPanelButton extends PanelMenu.Button {
         return item;
     }
 
+    _run_action(action) {
+        if (action === 'toggle-agent') {
+            this._close_quick_menu();
+            this._callbacks?.on_toggle_agent?.();
+        } else if (action === 'new-window') {
+            this._close_quick_menu();
+            this._callbacks?.on_new_window?.();
+        } else if (action === 'open-menu') {
+            this._toggle_quick_menu();
+        } else if (action === 'open-settings') {
+            this._close_quick_menu();
+            this._callbacks?.on_open_prefs?.();
+        }
+        return Clutter.EVENT_STOP;
+    }
+
     _on_event(event) {
         if (this._destroyed) return Clutter.EVENT_PROPAGATE;
         const etype = event.type();
         if (etype === Clutter.EventType.BUTTON_PRESS || etype === Clutter.EventType.TOUCH_BEGIN) {
             const btn = etype === Clutter.EventType.BUTTON_PRESS ? event.get_button() : Clutter.BUTTON_PRIMARY;
-            if (btn === Clutter.BUTTON_PRIMARY) {
-                this._close_quick_menu();
-                this._callbacks?.on_toggle_agent?.();
-                return Clutter.EVENT_STOP;
-            }
-            if (btn === Clutter.BUTTON_SECONDARY) {
-                this._toggle_quick_menu();
-                return Clutter.EVENT_STOP;
-            }
+            const slot = btn === Clutter.BUTTON_PRIMARY ? 'left'
+                : (btn === Clutter.BUTTON_SECONDARY ? 'right'
+                    : (btn === Clutter.BUTTON_MIDDLE ? 'middle' : ''));
+            if (!slot) return Clutter.EVENT_PROPAGATE;
+            const fallback = slot === 'left' ? 'toggle-agent' : (slot === 'right' ? 'open-menu' : 'new-window');
+            const action = this._callbacks?.get_click_action?.(slot) || fallback;
+            return this._run_action(action);
         } else if (etype === Clutter.EventType.KEY_RELEASE) {
             const sym = event.get_key_symbol();
             if (sym === Clutter.KEY_Return || sym === Clutter.KEY_KP_Enter || sym === Clutter.KEY_space) {
-                this._close_quick_menu();
-                this._callbacks?.on_toggle_agent?.();
-                return Clutter.EVENT_STOP;
+                return this._run_action('toggle-agent');
             }
         }
         return Clutter.EVENT_PROPAGATE;

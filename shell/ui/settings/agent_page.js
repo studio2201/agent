@@ -3,10 +3,14 @@
 
 import Adw from 'gi://Adw';
 import Gtk from 'gi://Gtk';
-import { make_spin_row, make_switch_row } from './rows.js';
+import { make_combo_row, make_spin_row, make_switch_row } from './rows.js';
+
+const CLICK_ACTIONS = Object.freeze(['toggle-agent', 'new-window', 'open-menu', 'open-settings', 'none']);
+const CLICK_LABELS = Object.freeze(['Toggle OODA Agent', 'Open New Window', 'Open Quick Menu', 'Open Settings', 'Do Nothing']);
 
 const AGENT_KEYS = Object.freeze([
-    'panel-order', 'toggle-shortcut', 'window-width-pct', 'window-height-pct', 'always-on-top', 'agent-extra-args',
+    'panel-order', 'toggle-shortcut', 'window-width-pct', 'window-height-pct', 'always-on-top',
+    'agent-extra-args', 'left-click-action', 'right-click-action', 'middle-click-action',
 ]);
 
 function make_entry_row(title, value, tooltip, state, on_apply) {
@@ -79,6 +83,24 @@ function build_launch_group(settings, state) {
     return { group, order_spin, shortcut_entry, args_entry };
 }
 
+function build_mouse_group(settings, state) {
+    const group = new Adw.PreferencesGroup({
+        title: 'Mouse Actions',
+        description: 'Top-bar icon button actions for left, right, and middle clicks',
+    });
+    const left_row = make_combo_row('Left-Click', 'Primary click action', CLICK_LABELS,
+        Math.max(0, CLICK_ACTIONS.indexOf(settings.left_click_action())),
+        (i) => { if (!state.syncing && CLICK_ACTIONS[i]) settings.set_left_click_action(CLICK_ACTIONS[i]); });
+    const right_row = make_combo_row('Right-Click', 'Secondary click action', CLICK_LABELS,
+        Math.max(0, CLICK_ACTIONS.indexOf(settings.right_click_action())),
+        (i) => { if (!state.syncing && CLICK_ACTIONS[i]) settings.set_right_click_action(CLICK_ACTIONS[i]); });
+    const mid_row = make_combo_row('Middle-Click', 'Middle button click action', CLICK_LABELS,
+        Math.max(0, CLICK_ACTIONS.indexOf(settings.middle_click_action())),
+        (i) => { if (!state.syncing && CLICK_ACTIONS[i]) settings.set_middle_click_action(CLICK_ACTIONS[i]); });
+    for (const r of [left_row, right_row, mid_row]) group.add(r);
+    return { group, left_row, right_row, mid_row };
+}
+
 function build_reset_group(settings) {
     const group = new Adw.PreferencesGroup();
     const row = new Adw.ActionRow({
@@ -116,6 +138,13 @@ function sync_agent_widgets(settings, widgets, state) {
         if (!shortcut_entry.has_focus && shortcut_entry.get_text() !== accel) shortcut_entry.set_text(accel);
         const args = settings.agent_extra_args();
         if (!args_entry.has_focus && args_entry.get_text() !== args) args_entry.set_text(args);
+        const { left_row, right_row, mid_row } = widgets;
+        const li = Math.max(0, CLICK_ACTIONS.indexOf(settings.left_click_action()));
+        const ri = Math.max(0, CLICK_ACTIONS.indexOf(settings.right_click_action()));
+        const mi = Math.max(0, CLICK_ACTIONS.indexOf(settings.middle_click_action()));
+        if (left_row.selected !== li) left_row.selected = li;
+        if (right_row.selected !== ri) right_row.selected = ri;
+        if (mid_row.selected !== mi) mid_row.selected = mi;
     } finally {
         state.syncing = false;
     }
@@ -129,8 +158,10 @@ export function build_agent_page(settings, signals = null) {
     const state = { syncing: false };
     const win_group = build_window_group(settings, state);
     const launch_group = build_launch_group(settings, state);
+    const mouse_group = build_mouse_group(settings, state);
     page.add(win_group.group);
     page.add(launch_group.group);
+    page.add(mouse_group.group);
     page.add(build_reset_group(settings));
 
     const widgets = {
@@ -140,6 +171,9 @@ export function build_agent_page(settings, signals = null) {
         order_spin: launch_group.order_spin,
         shortcut_entry: launch_group.shortcut_entry,
         args_entry: launch_group.args_entry,
+        left_row: mouse_group.left_row,
+        right_row: mouse_group.right_row,
+        mid_row: mouse_group.mid_row,
     };
     settings.watch_keys(
         AGENT_KEYS,
