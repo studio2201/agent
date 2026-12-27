@@ -82,7 +82,8 @@ export class AgentManager {
             if (Main.overview.visible) Main.overview.hide();
             win.unminimize();
             if (win.mapped) {
-                win.stick();
+                const ws = global.workspace_manager?.get_active_workspace?.();
+                if (ws && !win.located_on_workspace?.(ws)) win.change_workspace(ws);
                 this._sync_above();
                 this._center_window(win);
                 win.activate(global.get_current_time());
@@ -147,7 +148,6 @@ export class AgentManager {
         const finish_place = () => {
             if (this._destroyed || this._agent_win !== win || !win.mapped) return;
             this._clear_map_sigs();
-            win.stick();
             this._sync_above();
             this._center_window(win);
             win.activate(global.get_current_time());
@@ -172,7 +172,6 @@ export class AgentManager {
         this._settle_id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, SETTLE_DELAY_MS, () => {
             this._settle_id = 0;
             if (!this._destroyed && this._agent_win === win && win.mapped && !win.minimized) {
-                win.stick();
                 this._sync_above();
                 this._center_window(win);
                 win.activate(global.get_current_time());
