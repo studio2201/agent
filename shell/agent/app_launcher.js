@@ -112,16 +112,34 @@ function resolve_terminal() {
     return null;
 }
 
+function build_env_prefix() {
+    const home = GLib.get_home_dir();
+    const runtime = GLib.get_user_runtime_dir?.() || '';
+    const p = append_colon_paths(GLib.getenv('PATH') || '/usr/local/bin:/usr/bin:/bin', [
+        `${home}/.minimax-code/bin`, `${home}/.openooda/bin`, `${home}/.local/bin`,
+    ]);
+    const ro = append_colon_paths(GLib.getenv('OODA_FS_READDIR') || `${home}/.openooda:/etc:/usr`, [
+        `${home}/.openooda`, `${home}/.minimax-code`, `${home}/.minimax`,
+        `${home}/.config/ooda-ocode`, `${home}/.local`, `${home}/Projects`, '/etc', '/usr', '/tmp',
+    ]);
+    const rw = append_colon_paths(GLib.getenv('OODA_FS_WRITEDIR') || `${home}/.openooda`, [
+        `${home}/.openooda`, `${home}/.minimax-code`, `${home}/.minimax`,
+        `${home}/.config/ooda-ocode`, `${home}/Projects`, '/tmp', runtime,
+    ]);
+    return ['/usr/bin/env', `PATH=${p}`, `OODA_FS_READDIR=${ro}`, `OODA_FS_WRITEDIR=${rw}`];
+}
+
 function build_terminal_args(term, agent_cmd) {
-    const quoted_args = agent_cmd.map((part) => GLib.shell_quote(part)).join(' ');
+    const full_cmd = [...build_env_prefix(), ...agent_cmd];
+    const quoted_args = full_cmd.map((part) => GLib.shell_quote(part)).join(' ');
     if (term.cand.id === 'org.gnome.Console') {
         return `-T ${GLib.shell_quote('OODA Agent')} -- ${quoted_args}`;
     }
     if (term.cand.id === 'ooda-terminal') {
-        const tail = agent_cmd.length > 1
-            ? ` -- ${agent_cmd.slice(1).map((p) => GLib.shell_quote(p)).join(' ')}`
+        const tail = full_cmd.length > 1
+            ? ` -- ${full_cmd.slice(1).map((p) => GLib.shell_quote(p)).join(' ')}`
             : '';
-        return `--gui ${GLib.shell_quote(agent_cmd[0])}${tail}`;
+        return `--gui ${GLib.shell_quote(full_cmd[0])}${tail}`;
     }
     return `${term.cand.flag} ${quoted_args}`;
 }
