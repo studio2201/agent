@@ -55,7 +55,7 @@ function build_support_group() {
     add_link_row(
         support_group,
         'Project Website &amp; Documentation',
-        'Explore the Agent guide, ooda-agent integration docs, and Studio 2201 suite overview',
+        'Explore the Agent guide, ooda-ocode integration docs, and Studio 2201 suite overview',
         'Open Website',
         'https://studio2201.github.io/agent/',
     );

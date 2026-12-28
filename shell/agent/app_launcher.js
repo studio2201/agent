@@ -85,10 +85,6 @@ function resolve_agent_command(extra_args = ['--agent']) {
     if (file_exists(local_ocode)) return [local_ocode, ...tail];
     const path_ocode = GLib.find_program_in_path('ooda-ocode');
     if (path_ocode) return [path_ocode, ...tail];
-    const local_agent = GLib.build_filenamev([home, '.openooda', 'bin', 'ooda-agent']);
-    if (file_exists(local_agent)) return [local_agent];
-    const path_agent = GLib.find_program_in_path('ooda-agent');
-    if (path_agent) return [path_agent];
     return null;
 }
 
@@ -147,7 +143,7 @@ function build_terminal_args(term, agent_cmd) {
 export function launch_agent_terminal(extra_args = ['--agent'], on_error = null) {
     const agent_cmd = resolve_agent_command(extra_args);
     if (!agent_cmd) {
-        const error = 'Could not find ooda-ocode or ooda-agent in ~/.openooda/bin or PATH';
+        const error = 'Could not find ooda-ocode in ~/.openooda/bin or PATH';
         on_error?.(error);
         return { ok: false, match_ids: [], terminal_id: '', error };
     }
