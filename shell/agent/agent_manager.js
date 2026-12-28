@@ -201,6 +201,9 @@ export class AgentManager {
         );
         if (win.get_monitor() !== safe_mon) win.move_to_monitor(safe_mon);
         if (win.is_maximized?.()) win.unmaximize();
+        const cur = win.get_frame_rect?.();
+        if (cur && Math.abs(cur.x - rect.x) <= 1 && Math.abs(cur.y - rect.y) <= 1
+            && Math.abs(cur.width - rect.width) <= 1 && Math.abs(cur.height - rect.height) <= 1) return;
         win.move_resize_frame(true, rect.x, rect.y, rect.width, rect.height);
     }
 
